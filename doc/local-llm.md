@@ -81,6 +81,12 @@ context on dense-model intuition.
 | 27b prefill | 97 t/s @ 3421 tok / 91 @ 11926 (35b: 364/348) | fresh prompts each time — a repeated prompt hits the KV cache and lies |
 | 27b full-window load | 45/66 layers, 5 GiB KV on CPU | at 262144: 16 GiB KV (64 KB/token) does not fit; decode 4.65 t/s, prefill 14.5 t/s |
 | 27b 128k load | 66/66 layers, 8.5 GiB KV all GPU | the `-ctx128k` tag at 131072: same weights, halves the KV — the only sane runtime for this model |
+| inkling cold load | 6.1 s (qwen3.6: 5.1) | inkling-2-mini (candidate), MTP draft 4 — 2026-12-01 A/B; **its shipped draft blob will not load**, so every inkling row below ran with `draft_num_predict 0` |
+| inkling decode @32k | 11.6 tok/s (qwen3.6: 31.0) | same protocol, seed 42, temp 0, 300 tok, median of 3 |
+| inkling decode @262k | 11.8 tok/s (qwen3.6: 30.8) | flat with depth, like the incumbent |
+| inkling prefill @1520 | 136 tok/s (qwen3.6: 598) | fresh random prompt each rep |
+| inkling prefill @11k | 121 tok/s (qwen3.6: 607) | |
+| inkling 262144 load | fits, `size_vram` = size | 8.2 GiB KV buffer + 240 MiB SWA, not the 4.0 GiB the 16 KB/token estimate gives — the loop layers expand 12 → 36, so 40 effective layers, not 24 |
 
 Benchmark one-liners (paste-ready, machine is left clean afterwards — model
 unloaded, keep_alive restored):
@@ -103,6 +109,26 @@ curl -s http://127.0.0.1:11434/api/ps | jq '.models[] | {size, size_vram, contex
 # what the runner actually does (flags, buffers, tiers)
 journalctl -u ollama --no-pager | grep -E 'llama_server|llama_kv_cache|vram-based'
 ```
+
+### Quality suite — inkling-2-mini vs qwen3.6 (2026-12-01 A/B)
+
+Six file-state-graded tasks through `omp -p --mode json`, identical prompts,
+`--no-context-files --no-rules`, 900 s cap, one run each.
+
+| task | qwen3.6 | inkling-2-mini | wall (s) qwen / inkling |
+| --- | --- | --- | --- |
+| T1 rename across pkg+tests | pass | pass | 84 / 164 |
+| T2 fix source, test file untouched | pass | pass | 35 / 41 |
+| T3 spec implementation (hidden tests) | pass | pass | 47 / 119 |
+| T4 JSON per schema | pass | pass | 17 / 49 |
+| T5 read exact token from data/ | **fail** | pass | 10 / 73 |
+| T6 count TODO, modify nothing | pass | pass | 25 / 112 |
+
+Inkling is the more literal instruction-follower (6/6 vs 5/6 — qwen3.6 lost T5
+only to wrapping the answer in a code fence) and spends comparable tokens
+(4517 vs 4605 total), but takes 2.6× the wall time (559 s vs 218 s). Against
+the backup gates — decode ≥ 20 tok/s and prefill ≥ 300 tok/s — it fails both,
+so it is **not a backup candidate** on this hardware regardless of quality.
 
 ## Runner A/B — ollama vs mainline llama.cpp (2026-10-07)
 
