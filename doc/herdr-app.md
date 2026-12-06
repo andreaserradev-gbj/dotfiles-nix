@@ -112,6 +112,16 @@ Two things are special about this pair:
 
 ## Gotchas
 
+- **No service unit starts herdr-core.** The app spawns `herdr-core` on first
+  launch and keeps it alive with its own holder, so nothing in Nix supervises
+  it. That is deliberate for now (the core's lifetime is the app's), but it
+  means `systemctl --user` shows no herdr-core unit — check it with
+  `hc server status` instead.
+- **`settings.json` typos fail silently.** `Person` is `#[serde(default)]`
+  without `deny_unknown_fields` (unlike `ThemeFile`), so a misspelled key is
+  ignored rather than reported — the app runs on the default. Only an
+  out-of-range `zoom` is an error. Verify a change by its visible effect, not by
+  the absence of a complaint.
 - **`herdr-app check <mod>` only validates the mod folder.** A broken
   `keys.json` or `settings.json` still prints `check passed`. Validate keys
   against `herdr-app commands` instead.
