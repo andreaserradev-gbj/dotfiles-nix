@@ -1,8 +1,8 @@
 {
   "omp": {
-    "version": "19.4.0",
-    "x86_64-linux": "sha256-LxxFX1wp00lgiXH7sPKxiOlIaJJP1EfvUQesQyCUY/U=",
-    "aarch64-linux": "sha256-Okqb5yL87EgxYnxTr6H8aasYy+jzqYsfOotRIkJd3sQ="
+    "version": "19.4.7",
+    "x86_64-linux": "sha256-dFh7uIXgKhdd0bF2RnPsO3tK4+rv0Vf9+xyu1nLVcnY=",
+    "aarch64-linux": "sha256-SUvOByKlPr9+SOFsatwMhnQLWYyvs6fpD9GJjksRrxQ="
   },
   "herdr": {
     "version": "0.9.5",
@@ -26,19 +26,19 @@
     "aarch64-linux": "sha256-0fn1HewXNog7Fmwpc7i907itZNyiDPaB1vDHnIieSUQ="
   },
   "ovis": {
-    "version": "0.5.13",
-    "source": "sha256-85n3S5I9oEw/6BJdGj5SN6SGFRXKXKEL3//I7sSTbvg=",
+    "version": "0.5.15",
+    "source": "sha256-Adp867K5Oq8Oj9peNYTr+K2qwSTvEfdFiSxgFO5ozo8=",
     "nodeModulesDev": {
-      "x86_64-linux": "sha256-UraUIJWrNlc/jhayztd2r1MvvKYmlqE0ajUjxatAmCU=",
-      "aarch64-linux": "sha256-ur5PZ6VhRGnmUvF/+H6LEO3G/+DzGzGSjw8qmIuLMVs="
+      "x86_64-linux": "sha256-ROYzwjzx7xV+f0r8QvLYOStTkl/qS2tFWKWkJuc6eu8=",
+      "aarch64-linux": "sha256-Ml7CnD5wlK7X4v7FpPww50gVUXyGUTG1zQgD36n9AY4="
     },
     "nodeModulesProd": {
       "x86_64-linux": "sha256-OtRdnJWJlpymVcx0Adob2ggAtkQ0BXvOYVoFGbHZFAM=",
       "aarch64-linux": "sha256-OtRdnJWJlpymVcx0Adob2ggAtkQ0BXvOYVoFGbHZFAM="
     },
     "ptyHost": {
-      "x86_64-linux": "sha256-GH4c9WiGLZBEjvrAVGVh660pRO5Sv5fSiU2wjjXD5n4=",
-      "aarch64-linux": "sha256-2kkqYJQSTbsORHAQEo1oLR4g9kBbyuTYStab6HVUZEA="
+      "x86_64-linux": "sha256-iz44pu9SLWFG02Ooj7XC6pKh9MmtnOTf43gTGSWD9/U=",
+      "aarch64-linux": "sha256-k4Choq3r6krhoFtVm1vE3eEjEH/yBDva3JiUvoj7yWY="
     }
   }
 }
