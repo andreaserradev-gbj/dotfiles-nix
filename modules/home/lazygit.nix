@@ -24,6 +24,29 @@ lib.mkIf osConfig.local.dev.enable {
       # the session). Full-screen diff: `0` to focus it, then `+` twice.
       gui.sidePanelWidth = 0.2;
       gui.showCommandLog = false;
+
+      # Catppuccin Mocha, the colours snacks.nvim derives from the nvim
+      # colorscheme, so a standalone lazygit (terminal, Herdr) matches nvim.
+      # The icons need the Nerd Font the terminal already uses.
+      gui.nerdFontsVersion = "3";
+      gui.theme = {
+        activeBorderColor = [
+          "#fab387"
+          "bold"
+        ];
+        inactiveBorderColor = [ "#89b4fa" ];
+        searchingActiveBorderColor = [
+          "#fab387"
+          "bold"
+        ];
+        optionsTextColor = [ "#89b4fa" ];
+        selectedLineBgColor = [ "#45475a" ];
+        cherryPickedCommitFgColor = [ "#89b4fa" ];
+        cherryPickedCommitBgColor = [ "#f2cdcd" ];
+        unstagedChangesColor = [ "#f38ba8" ];
+        defaultFgColor = [ "#cdd6f4" ];
+      };
+
       git.diffRenderers = [
         {
           type = "stdinFilter";

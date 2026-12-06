@@ -9,6 +9,17 @@
     "x86_64-linux": "sha256-FNnovItKngEY13wyJm921GHwm0A0LrI3UpYL2J9Zkp0=",
     "aarch64-linux": "sha256-F9dTby2lCFlSNoDvJ53/ysjkojX05G/o2mwuxEFBiXw="
   },
+  "herdr-app": {
+    "version": "0.1.20",
+    "core_min": "0.1.11",
+    "x86_64-linux": "sha256-1Supe3KzGeBFe8z5dInL6ltjb9v7+OUHMvt9F8K80tQ=",
+    "aarch64-linux": "sha256-3tJ61/weI5MqTblR9Ctrj3kZvVdHf+PL3IovaZIqb/Q="
+  },
+  "herdr-core": {
+    "version": "0.1.23",
+    "x86_64-linux": "sha256-wneaGD2NrlGD4Io0krf8sk6V1domOGQoNlqISpwCBm0=",
+    "aarch64-linux": "sha256-fqLUo+0dW4uTMx9yZmqr9uIZ3HPBeRqEq0/0pu+TSD0="
+  },
   "herdr-reviewr": {
     "version": "0.52.2",
     "x86_64-linux": "sha256-a12Gizo95hMLl9x2f3pWJVeCxpJZ0yBPtWgoCQmRwtM=",
