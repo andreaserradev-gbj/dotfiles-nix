@@ -296,6 +296,7 @@ boundary widens from "herdr's build recipe" to "upstream's release CI"
 
 ## See also
 
+- [doc/herdr-app.md](herdr-app.md) — herdr-app, the desktop client on herdr-core (a different program: separate server, no shared agents)
 - [doc/adopting-tools.md](adopting-tools.md) — the ladder this followed
 - [doc/workflow.md](workflow.md) — rebuild aliases, escape-hatch policy, release cycle
 - [config/zellij/config.kdl](../config/zellij/config.kdl) — the zellij keymap herdr's alt-singles mirror
