@@ -70,9 +70,17 @@ options`, distinct from an unknown key.
 
 | `from=` scope | key | authorises |
 |---|---|---|
-| `100.64.0.0/10` | phone key ([user.nix](../user.nix)) | the phone, over the tailnet |
-| `192.168.68.0/22` | phone key ([user.nix](../user.nix)) | the phone, over the LAN |
+| `100.64.0.0/10` | `phone` ([user.nix](../user.nix)) | Termius, over the tailnet |
+| `192.168.68.0/22` | `phone` ([user.nix](../user.nix)) | Termius, over the LAN |
+| `100.64.0.0/10` | `herdr-mobile` ([user.nix](../user.nix)) | the Herdr phone app, over the tailnet |
+| `192.168.68.0/22` | `herdr-mobile` ([user.nix](../user.nix)) | the Herdr phone app, over the LAN |
 | `127.0.0.1,::1` | loopback-rebuild key ([features/loopback-rebuild/nixos.nix](../features/loopback-rebuild/nixos.nix)) | this host SSHing into itself, for `nrs`/`nrt` over SSH |
+
+Both phone entries are one `from=`-scoped line each in `user.nix`; the scope is
+a comma-separated list, so one line covers tailnet and LAN. Termius and the
+Herdr phone app are separate identities on the same device — each key belongs
+to the app that minted it, and revoking one leaves the other working
+([herdr-app.md](herdr-app.md), "The phone app").
 
 Narrowing LAN :22 to `tailscale0` only is a named follow-up, deliberately not
 part of the tailnet work: the LAN path is the recovery path.

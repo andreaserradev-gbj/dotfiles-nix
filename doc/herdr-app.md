@@ -110,13 +110,53 @@ Two things are special about this pair:
   hex hash is converted to SRI, then `nix store prefetch-file` must agree — a
   vendor-hosted manifest has no third-party digest to corroborate it.
 
+## The phone app (Herdr mobile)
+
+Herdr mobile (`dev.herdr.app`) is a separate client of **herdr-core**, not of
+this app: it speaks SSH straight to `hc` and never reads `~/.config/herdr-app/`.
+Nothing in `settings.json`, `keys.json` or `layouts/` configures it. Its whole
+ingress is sshd — no `tailscale serve`, no HTTPS, no account, so it needs none
+of the Serve runbook that [ovis.md](ovis.md) needs for the herdr TUI.
+
+The app mints its key on the phone; it lives in `user.nix`'s `sshKey` list with
+the same `from=` scope as every other key ([remote-access.md](remote-access.md),
+"Who can log in, from where"). It talks only to herdr-core, so agents running in
+the herdr TUI never appear on it.
+
+**`hc` starts a core on demand, so no unit is needed.** `hc server status`,
+`hc connect` and a first `hc run` from a bare non-interactive SSH session each
+bootstrap one through `systemd-run` (transient `hc-serve-*` / `hc-hold-*`
+units). A phone arriving after a reboot therefore does not find an empty herd:
+it creates the core it needs. That is why nothing in Nix supervises the core —
+the core's on-demand start is the design, not an omission.
+
+**Pane environment is split.** `HOME` and `PATH` come from the core's own
+environment and stay fixed for its life. `WAYLAND_DISPLAY`, `DISPLAY`,
+`DBUS_SESSION_BUS_ADDRESS` and `SSH_AUTH_SOCK` come from the **user manager's
+current environment at spawn**, and a display whose socket is missing or refuses
+connections is dropped (`hc --skill`, "environment capture"). So a core
+bootstrapped over SSH before any graphical login still gives its panes a usable
+session later. Measured: a core started with every session variable scrubbed
+still spawned panes with `WAYLAND_DISPLAY=wayland-1` and a working
+`SSH_AUTH_SOCK`, and a marker set with `systemctl --user set-environment`
+appeared in a pane of a core that never had it.
+
+`hc server restart` is the exception and the trap: it re-reads the **caller's**
+environment, not the manager's. Restarted from a scrubbed SSH session it keeps
+no session variables (measured), which is why the unit in
+[herdr.nix](../modules/home/herdr.nix) polls
+`systemctl --user show-environment` instead of trusting its own process
+environment. Restart a core from the desktop, or expect the display variables to
+come back only per spawn.
+
 ## Gotchas
 
 - **No service unit starts herdr-core.** The app spawns `herdr-core` on first
   launch and keeps it alive with its own holder, so nothing in Nix supervises
-  it. That is deliberate for now (the core's lifetime is the app's), but it
-  means `systemctl --user` shows no herdr-core unit — check it with
-  `hc server status` instead.
+  it. That is deliberate (the core's lifetime is the app's), but it means
+  `systemctl --user` shows no herdr-core unit — check it with
+  `hc server status` instead. The core also starts on demand from any `hc`
+  invocation, which is what the phone app relies on; see "The phone app".
 - **`settings.json` typos fail silently.** `Person` is `#[serde(default)]`
   without `deny_unknown_fields` (unlike `ThemeFile`), so a misspelled key is
   ignored rather than reported — the app runs on the default. Only an
@@ -134,11 +174,13 @@ Two things are special about this pair:
   `jsconfig.json` into a mod folder; for a store link that write fails at
   `debug` level and is explicitly non-fatal. The only cost is no editor
   autocomplete for mod authors.
-- **A stray core hijacks every pane.** Panes inherit the core's environment, so
-  a core started with `HOME=/tmp/...` gives every pane that home — which looks
-  exactly like "my zsh config is gone" (no `.zshrc`, so `zsh-newuser-install`
-  opens). Check with `hc server status` / `ps -o args= -p <pid>`, not by
-  reading the binary's version.
+- **A stray core hijacks every pane's `HOME`.** Core-level `HOME` and `PATH`
+  are fixed for the core's life and reach every pane, so a core started with
+  `HOME=/tmp/...` gives every pane that home — which looks exactly like "my zsh
+  config is gone" (no `.zshrc`, so `zsh-newuser-install` opens). Display and
+  keyring variables are resolved per spawn instead, so those still work.
+  Check with `hc server status` / `ps -o args= -p <pid>`, not by reading the
+  binary's version.
 - **The onboarding window is not themed.** Until a core is found the app shows
   its setup screen, which paints the built-in graphite palette
   (`settings::CURRENT` starts as graphite and `settings::set` is only reached
