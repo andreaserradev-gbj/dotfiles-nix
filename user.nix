@@ -26,6 +26,9 @@ let
     # until Phase 4.
     sshKey = [
       ''from="100.64.0.0/10,192.168.68.0/22" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHvurFqssVcB/zISvASNgcqzTfeWIw44Hj7mSs0wFvXI phone''
+      # Herdr's phone app (dev.herdr.app) mints its own key on the device and
+      # talks to herdr-core over SSH, never to herdr-app's files.
+      ''from="100.64.0.0/10,192.168.68.0/22" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAID6K+Cjtxr+rnhm9lDdLPaa1ffEFl6UxsWLEa2/aPJP9 herdr-mobile''
     ];
 
     homeDirectory = "/home/${username}"; # rec: this interpolates username
