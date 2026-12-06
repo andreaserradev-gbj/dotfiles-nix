@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# nfb.sh — bump the pinned upstream tool tags (omp, herdr, herdr-reviewr, ovis)
-# to their latest release: modules/home/tool-pins.json (version + both per-arch
-# hashes), the matching `?ref=` in flake.nix for the tools that have a flake
-# input, each tool's vendored assets, then re-lock just those inputs. TTY-interactive by design
+# nfb.sh — bump the pinned upstream tools (omp, herdr, herdr-reviewr, ovis,
+# herdr-app, herdr-core) to their latest release: modules/home/tool-pins.json
+# (version + both per-arch hashes), the matching `?ref=` in flake.nix for the
+# tools that have a flake input, each tool's vendored assets, then re-lock just
+# those inputs. TTY-interactive by design
 # — the git diff is the review surface — and with no TTY the bump loop reports
 # and writes nothing. It never runs the full `nix flake update`: that stays `nfu`'s job.
 #
@@ -22,8 +23,8 @@ set -euo pipefail
 
 usage() {
   cat <<'EOF'
-nfb — bump the pinned tool tags (omp, herdr, herdr-reviewr, ovis) to their
-latest upstream release.
+nfb — bump the pinned tools (omp, herdr, herdr-reviewr, ovis, herdr-app,
+herdr-core) to their latest upstream release.
 
 usage: nfb.sh [--help] [--verify-ovis-hashes] [--write-ovis-hashes]
 
@@ -33,6 +34,11 @@ per-arch hashes), re-vendors each tool's vendored assets (herdr's two agent
 assets, reviewr's plugin manifest, ovis's plugin manifest), and — for the tools
 with a flake input (omp) — rewrites the `?ref=` in flake.nix and re-locks that
 input. Without a TTY it only reports.
+
+herdr-app and herdr-core come from releases.herdr.dev manifests, not the GitHub
+API, and carry an EXTRA relationship: the app refuses to run against a core
+older than its `core_min`. The core is bumped first, and the app's bump is
+refused when its `core_min` is newer than the core that would be pinned.
 
 ovis is the one source build: besides the two PTY-host assets it records the
 source tree's hash and two dependency trees per arch, which costs a bun install
@@ -379,6 +385,135 @@ prove_ovis() {
   return 1
 }
 
+# ---- manifest-sourced tools: herdr-app / herdr-core ----
+#
+# These two are NOT GitHub releases. Each publishes a JSON manifest with the
+# version, a `core_min` (app only) and per-target `{url, sha256}`; the URL is on
+# releases.herdr.dev, so there is no tag to rewrite in flake.nix and no flake
+# input to re-lock. Same trust shape as the others: the pin is the record.
+#
+# ORDER IS LOAD-BEARING: the core is bumped before the app, because the app's
+# guard compares its `core_min` against the core that will be pinned. Bumping the
+# app first would either refuse a legitimate pair or accept an unusable one.
+manifest_tools=(herdr-core herdr-app)
+
+# manifest_latest TOOL — the release manifest, or fail.
+manifest_latest() {
+  local tool="$1" kind
+  case "$tool" in
+    herdr-app) kind=app ;;
+    herdr-core) kind=core ;;
+    *) fail "$tool: not a manifest-sourced tool" ;;
+  esac
+  wget -qO- --timeout=30 --tries=2 "https://releases.herdr.dev/${kind}/latest.json"
+}
+
+# semver_lt A B — true when A is strictly older than B, by dotted-numeric
+# comparison. `sort -V` is what knows that 0.1.9 < 0.1.23.
+semver_lt() {
+  [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | head -1)" = "$1" ]
+}
+
+# manifest_bump TOOL — report or apply one manifest-sourced bump.
+manifest_bump() {
+  local tool="$1" rel cur new sri_x86 sri_arm sys url hex h fetched tmp_pins core_min pinned_core
+  rel="$(manifest_latest "$tool")" || {
+    printf '!! %s: release manifest request failed\n' "$tool" >&2
+    failed=1
+    return 0
+  }
+  new="$(jq -er '.version' <<<"$rel")" || {
+    printf '!! %s: manifest carries no version\n' "$tool" >&2
+    failed=1
+    return 0
+  }
+  [[ $new =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+    printf '!! %s: manifest version %s is not X.Y.Z\n' "$tool" "$new" >&2
+    failed=1
+    return 0
+  }
+  cur="$(jq -r --arg t "$tool" '.[$t].version' "$pins_file")"
+
+  if [ "$new" = "$cur" ]; then
+    printf '%s: v%s (current)\n' "$tool" "$new"
+    return 0
+  fi
+  if [ ! -t 0 ]; then
+    printf '%s: %s -> %s available (not applied: no TTY)\n' "$tool" "$cur" "$new"
+    return 0
+  fi
+  printf 'bump %s %s -> %s ? [y/N] ' "$tool" "$cur" "$new"
+  local reply
+  read -r reply || reply=""
+  case "$reply" in
+    [yY]*) ;;
+    *)
+      printf '%s: skipped\n' "$tool"
+      return 0
+      ;;
+  esac
+
+  # Both arches are resolved BEFORE the write: a manifest missing a target must
+  # leave the pin table untouched.
+  for sys in "${systems[@]}"; do
+    case "$sys" in
+      x86_64-linux) url="$(jq -er '.targets."linux-x86_64".url' <<<"$rel")" ;;
+      aarch64-linux) url="$(jq -er '.targets."linux-aarch64".url' <<<"$rel")" ;;
+    esac || fail "$tool: manifest has no linux target for ${sys} — nothing written"
+    hex="$(case "$sys" in
+      x86_64-linux) jq -er '.targets."linux-x86_64".sha256' <<<"$rel" ;;
+      aarch64-linux) jq -er '.targets."linux-aarch64".sha256' <<<"$rel" ;;
+    esac)" || fail "$tool: manifest has no sha256 for ${sys} — nothing written"
+    h="$(nix hash convert --hash-algo sha256 --from base16 --to sri "$hex")" ||
+      fail "$tool: cannot convert the ${sys} hash — nothing written"
+    # Cross-check the manifest against the bytes, both arches: unlike a GitHub
+    # digest there is nothing else to corroborate a vendor-hosted manifest.
+    fetched="$(nix store prefetch-file --json --hash-type sha256 "$url" | jq -r .hash)" ||
+      fail "$tool: cannot fetch ${url} — nothing written"
+    [ "$fetched" = "$h" ] ||
+      fail "$tool: ${sys} manifest hash ${h} != downloaded ${fetched} — nothing written"
+    printf '   %s: verified against the downloaded asset\n' "$sys"
+    case "$sys" in
+      x86_64-linux) sri_x86="$h" ;;
+      aarch64-linux) sri_arm="$h" ;;
+    esac
+  done
+
+  # The app refuses a core older than its `core_min` (its setup screen would ask
+  # to install one), so a bump that would create that pair is refused here.
+  if [ "$tool" = herdr-app ]; then
+    # `// empty` makes an absent core_min read as an empty string, which is the
+    # no-constraint case; a malformed manifest is not silently treated that way.
+    core_min="$(jq -r '.core_min // empty' <<<"$rel")"
+    pinned_core="$(jq -r '."herdr-core".version' "$pins_file")"
+    if [ -n "$core_min" ] && semver_lt "$pinned_core" "$core_min"; then
+      fail "$tool: v${new} needs herdr-core >= ${core_min}, but the pin holds ${pinned_core} — bump herdr-core first, nothing written"
+    fi
+  fi
+
+  tmp_pins="$(mktemp)"
+  if [ "$tool" = herdr-app ]; then
+    jq --indent 2 \
+      --arg v "$new" --arg x "$sri_x86" --arg a "$sri_arm" --arg m "$core_min" \
+      '."herdr-app".version = $v
+       | ."herdr-app".["x86_64-linux"] = $x
+       | ."herdr-app".["aarch64-linux"] = $a
+       | (if $m == "" then del(."herdr-app".core_min) else ."herdr-app".core_min = $m end)' \
+      "$pins_file" >"$tmp_pins"
+  else
+    jq --indent 2 \
+      --arg t "$tool" --arg v "$new" --arg x "$sri_x86" --arg a "$sri_arm" \
+      '.[$t].version = $v | .[$t]["x86_64-linux"] = $x | .[$t]["aarch64-linux"] = $a' \
+      "$pins_file" >"$tmp_pins"
+  fi
+  mv "$tmp_pins" "$pins_file"
+
+  printf 'nfb: %s %s -> %s applied (pin file only: no flake.nix ref, no lock)\n' \
+    "$tool" "$cur" "$new"
+  applied=1
+  git status --short
+}
+
 failed=0
 applied=0
 
@@ -432,6 +567,13 @@ if [ "$verify_ovis" = 1 ] || [ "$write_ovis" = 1 ]; then
   expect 'prod tree is arch-independent' "$vprod_arm" "$vprod_x86"
   exit "$mismatch"
 fi
+
+# Manifest-sourced tools first, and the core before the app: the app's guard
+# reads the core pin, so the pair has to move in that order. Both run before the
+# GitHub loop only so the prompts appear in a stable order.
+for tool in "${manifest_tools[@]}"; do
+  manifest_bump "$tool"
+done
 
 for tool in "${tools[@]}"; do
   cur="$(jq -r --arg t "$tool" '.[$t].version' "$pins_file")"
