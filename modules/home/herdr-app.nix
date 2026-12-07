@@ -3,25 +3,22 @@
   lib,
   osConfig,
   pkgs,
+  user,
   ...
 }:
 # herdr-app — the desktop client for herdr-core, a *different* program from the
 # herdr TUI in herdr.nix (same vendor, separate server, no shared agents).
 #
 # Gate is dev AND desktop: only a host with a real compositor can run a GUI
-# app, and only a dev host wants it. geekom is the only host with both; the VM
-# has dev but its cage kiosk has no compositor, hplaptop has desktop but no dev.
+# app, and only a dev host wants it. geekom is the only host with both; hplaptop
+# has desktop but no dev.
 #
 # This module owns only YOUR files. The app writes docs, shipped layouts/mods,
 # state and sockets into ~/.config/herdr-app itself, so the three mod folders
 # and the theme are linked per file and never as a whole directory.
 let
-  herdrApp = pkgs.callPackage ./herdr-app-prebuilt.nix {
-    system = pkgs.stdenv.hostPlatform.system;
-  };
-  herdrCore = pkgs.callPackage ./herdr-core-prebuilt.nix {
-    system = pkgs.stdenv.hostPlatform.system;
-  };
+  herdrApp = pkgs.callPackage ./herdr-app-prebuilt.nix { };
+  herdrCore = pkgs.callPackage ./herdr-core-prebuilt.nix { };
 in
 lib.mkIf (osConfig.local.dev.enable && osConfig.local.desktop.enable) {
   home.packages = [
@@ -44,11 +41,11 @@ lib.mkIf (osConfig.local.dev.enable && osConfig.local.desktop.enable) {
   # or be replaced: out of store, the write lands in the repo and shows up in
   # `git diff`, which is the Mac's behaviour too.
   #
-  # The repo path is spelled out rather than derived: this is the checkout the
-  # user edits, the same assumption `nrb`/`nh` make from `user.repo`. A checkout
-  # elsewhere needs this line moved with it.
+  # Out of store, so the write lands in the checkout the user edits — the same
+  # directory `nrb`/`nh` assume, derived the same way from the flake identity in
+  # user.nix rather than spelled out twice.
   home.file.".config/herdr-app/settings.json".source =
-    config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/dotfiles-nix/config/herdr-app/settings.json";
+    config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/${builtins.baseNameOf user.repo}/config/herdr-app/settings.json";
 
   # StartupWMClass is the app's Wayland app_id (main.rs sets it to "herdr-app"
   # unless HERDR_APP_ID overrides it); without a match a launcher shows a

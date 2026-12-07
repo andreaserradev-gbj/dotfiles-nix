@@ -15,7 +15,7 @@ spawn-at-startup "noctalia"
 input {
   keyboard {
     // Empty xkb block on purpose: niri reads the layout from systemd-localed,
-    // which modules/nixos/desktop.nix already sets from user.keyboardLayout.
+    // which features/desktop/nixos.nix sets from user.keyboardLayout.
     numlock
   }
 
@@ -108,7 +108,7 @@ binds {
   Mod+Shift+Slash { show-hotkey-overlay; }
 
   // Terminal and browser match hplaptop's GNOME media-keys
-  // (modules/home/desktop.nix), so the muscle memory transfers between machines.
+  // (features/desktop/home.nix), so the muscle memory transfers between machines.
   Mod+Return hotkey-overlay-title="Open a Terminal: ghostty" { spawn "ghostty"; }
   Mod+B hotkey-overlay-title="Open a Browser: brave" { spawn "brave"; }
 

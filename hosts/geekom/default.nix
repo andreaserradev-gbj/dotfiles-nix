@@ -6,6 +6,7 @@
   # nixos-unstable nixpkgs; the guard rule for referencing it is in flake.nix
   # (specialArgs).
   unstablePkgs,
+  pkgs,
   # Same specialArgs; names the account in the linger setting below.
   user,
   ...
@@ -34,13 +35,12 @@
 
   networking.hostName = "geekom";
 
-  # NVRAM writes are safe and wanted on real UEFI hardware; the VM sets this
-  # false.
+  # NVRAM writes are safe and wanted on real UEFI hardware.
   boot.loader.efi.canTouchEfiVariables = true;
 
   # 20s rather than the 5s default: this boot menu is the only recovery path,
   # and 5 seconds is too short to catch when walking up to a machine that is
-  # already POSTing. The VM keeps the default.
+  # already POSTing.
   boot.loader.timeout = 20;
 
   # amdgpu (Radeon 890M microcode) and the MT7925 combo radio — Wi-Fi and,
@@ -102,9 +102,14 @@
   # gate in features/niri/home.nix, and home-manager.useGlobalPkgs makes both
   # consumers share one `pkgs` (doc/niri-session.md, "Where Noctalia comes
   # from").
+  #
+  # `noctalia-greeter` rides the same overlay so the greeter command, greeter.nix
+  # and the package list share one version; greeter.nix says why the channel's
+  # build is unusable.
   nixpkgs.overlays = [
     (_: _: {
       noctalia = unstablePkgs.noctalia;
+      noctalia-greeter = unstablePkgs.noctalia-greeter;
     })
   ];
 
@@ -142,10 +147,10 @@
   services.tailscale = {
     enable = true;
     openFirewall = true; # UDP 41641: direct connections instead of DERP relays
-    # `tailscale serve` (doc/ovis.md) writes its config as this user; without an
-    # operator that write is root-only and fails with "Access denied: serve
-    # config denied". The module runs this as one `tailscale set` at boot, which
-    # only touches the settings it names, so it is safe before the tailnet join.
+    # `tailscale serve` writes its config as this user; without an operator that
+    # write is root-only and fails with "Access denied: serve config denied". The
+    # module runs this as one `tailscale set` at boot, which only touches the
+    # settings it names, so it is safe before the tailnet join.
     extraSetFlags = [ "--operator=${user.username}" ];
   };
 
@@ -192,12 +197,13 @@
   # that does and does not cost.
   local.docker.enable = true;
 
-  # Vial's udev rule — the package itself rides the niri feature's
-  # systemPackages. The package's own rule is MODE=0666 on EVERY hidraw
+  # Vial — GUI for configuring QMK/VIA keyboards in real time — and its udev
+  # rule, together: neither is a session component, and the rule matches THIS
+  # box's keyboard serial. The package's own rule is MODE=0666 on EVERY hidraw
   # device, so it is not installed; this is that rule narrowed to Vial
   # controllers by the serial their firmware reports, with an ACL for the
-  # active session instead of world-write. The serial is this box's keyboard,
-  # so the rule stays with the host.
+  # active session instead of world-write.
+  environment.systemPackages = [ pkgs.vial ];
   services.udev.extraRules = ''KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{serial}=="*vial:f64c2b3c*", MODE="0660", TAG+="uaccess"'';
 
   # Set once at install; never bump (doc/workflow.md).

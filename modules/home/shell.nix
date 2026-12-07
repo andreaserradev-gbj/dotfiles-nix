@@ -7,9 +7,12 @@
   ...
 }:
 let
-  repoName = "dotfiles-nix";
-  repo = "~/${repoName}"; # ~ must stay literal: the aliases expand it at runtime
-  repoAbs = "${config.home.homeDirectory}/${repoName}"; # NH_FLAKE needs an absolute path
+  # The checkout directory, derived from the flake identity in user.nix so a
+  # fork that edits only that file keeps working. `~` must stay literal: the
+  # aliases expand it at runtime. NH_FLAKE needs the absolute form.
+  repoName = builtins.baseNameOf user.repo;
+  repo = "~/${repoName}";
+  repoAbs = "${config.home.homeDirectory}/${repoName}";
 
   # Flags `nrs`/`nrt` carry on hosts with the loopback seam on (geekom): a
   # switch's phase 1 can restart the display stack and kill the session that
@@ -130,9 +133,20 @@ lib.mkIf osConfig.local.dev.enable {
       # export wins over the project's .env.
       export TYPESAFE_API_KEY="$(cat /run/secrets/TYPESAFE_API_KEY 2>/dev/null)"
 
-      # fzf navigation helpers
-      fcd() { cd "$(find . -type d -not -path '*/.*' | fzf)" && l; }
-      fv()  { nvim "$(find . -type f -not -path '*/.*' | fzf)"; }
+      # fzf navigation helpers. An empty selection (Esc) must not cd to "" or
+      # open nvim on nothing, which is what an unguarded `$(… | fzf)` does.
+      fcd() {
+        local dir
+        dir="$(find . -type d -not -path '*/.*' | fzf)" || return
+        [ -n "$dir" ] || return
+        cd "$dir" && l
+      }
+      fv() {
+        local file
+        file="$(find . -type f -not -path '*/.*' | fzf)" || return
+        [ -n "$file" ] || return
+        nvim "$file"
+      }
 
       # devdash — launch the dev-workflow plugin's dashboard TUI. The skill is
       # npx-installed (unversioned, unlike the macOS copy's Claude plugin
@@ -177,13 +191,11 @@ lib.mkIf osConfig.local.dev.enable {
       }
       ngl() { _gens; }
 
-      # nfu — bump every input, then re-record the drvPath baseline. The lock
-      # bump moves whatever hosts those inputs reach, so the move is intended by
-      # construction and needs no manual `--update-baseline`; the recorder
-      # (scripts/record-baseline.sh) records it and stages the file with the bump.
+      # nfu — bump every input. The lock bump moves whatever hosts those inputs
+      # reach, which is intended by construction, so `check-hosts.sh` reports the
+      # movers against `verified` instead of needing a recorded baseline.
       nfu() {
-        nix flake update --flake "${repoAbs}" || return
-        "${repoAbs}/scripts/record-baseline.sh"
+        nix flake update --flake "${repoAbs}"
       }
 
       # nfud — the dry-run twin of nfu: resolve every input, write the would-be
@@ -265,10 +277,13 @@ lib.mkIf osConfig.local.dev.enable {
       bindkey '^[[1;3D' backward-word
       bindkey '^[[1;3C' forward-word
 
+      # The result label counts matches; a per-entry `--header-label` would
+      # need a `file --brief {}` bind that is wrong for the history and
+      # directory pickers, where the entry is not a path.
       export FZF_DEFAULT_OPTS="
           --style full
           --border --padding 1,2
-          --border-label ' Demo ' --input-label ' Input ' --header-label ' File Type '
+          --input-label ' Input '
           --bind 'result:transform-list-label:
               if [[ -z \$FZF_QUERY ]]; then
                 echo \" \$FZF_MATCH_COUNT items \"
@@ -276,7 +291,6 @@ lib.mkIf osConfig.local.dev.enable {
                 echo \" \$FZF_MATCH_COUNT matches for [\$FZF_QUERY] \"
               fi
               '
-          --bind 'focus:+transform-header:file --brief {} || echo \"No file selected\"'
           --color 'border:#aaaaaa,label:#cccccc'
           --color 'list-border:#669966,list-label:#99cc99'
           --color 'input-border:#996666,input-label:#ffcccc'

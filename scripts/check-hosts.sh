@@ -1,13 +1,43 @@
 #!/usr/bin/env bash
-# check-hosts.sh — evaluate EVERY host and print its system drvPath. This is the
-# multi-host regression gate: `nix flake check` does not evaluate
-# nixosConfigurations at all, so a typo in the host you are NOT sitting on stays
-# invisible until the day you build it. Evaluation is architecture-independent,
-# so the x86_64 hosts are checked from an aarch64 VM and vice versa.
+# check-hosts.sh — evaluate EVERY host and print its system drvPath, marked
+# against the last commit CI built (the `verified` ref). This is the multi-host
+# regression gate: `nix flake check` does not evaluate nixosConfigurations at
+# all, so a typo in the host you are NOT sitting on stays invisible until the day
+# you build it. Evaluation is architecture-independent, so the x86_64 hosts are
+# checked from any host.
+#
+# A move is expected on a feature branch — `changed-hosts.sh` hands exactly the
+# movers to CI to build — so a move alone is reported, not failed. The failure
+# cases are an evaluation error and a `--expect-unchanged <host>` host that moved
+# (or cannot be proven unchanged).
+#
+# Usage: check-hosts.sh [--expect-unchanged <host>]...
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$repo_root"
+
+expect_unchanged=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --expect-unchanged)
+      [ $# -ge 2 ] || {
+        echo "!! --expect-unchanged needs a host name" >&2
+        exit 2
+      }
+      expect_unchanged+=("$2")
+      shift 2
+      ;;
+    --expect-unchanged=*)
+      expect_unchanged+=("${1#*=}")
+      shift
+      ;;
+    *)
+      echo "!! unknown argument '$1' (usage: $0 [--expect-unchanged <host>]...)" >&2
+      exit 2
+      ;;
+  esac
+done
 
 # Nix evaluates only git-TRACKED paths — a tracked file's working-tree edits
 # (staged or not) are seen, an untracked one is simply not there, so evaluation
@@ -33,87 +63,104 @@ if [ -z "$HOSTS" ]; then
   exit 1
 fi
 
-# The drvPath doubles as the reference hash around any change: record it before,
-# compare after — a host you did not mean to touch must not move (doc/workflow.md).
-#
-# The comparison is MECHANICAL: scripts/drvpath-baseline records every host's
-# drvPath, and a host that moved while its baseline line did not fails this
-# gate — the repo rule "a move you cannot name is the failure", enforced.
-# `--update-baseline` re-records a deliberate move; the reason belongs in the
-# commit message next to the baseline change, not in this script.
-baseline_file="$repo_root/scripts/drvpath-baseline"
-update=0
-[ "${1:-}" = "--update-baseline" ] && update=1
-
-# stderr is deliberately NOT captured: Nix emits `warnings` as evaluation traces
-# there, and hiding them would remove the diagnostics this gate exists to surface.
-status=0
-current="$(mktemp)"
-trap 'rm -f "$current"' EXIT
-for host in $HOSTS; do
-  echo "-- evaluating ${host}"
-  if drv="$(nix eval --raw ".#nixosConfigurations.${host}.config.system.build.toplevel.drvPath")"; then
-    printf '%s %s\n' "$host" "$drv" >> "$current"
-    printf '%-8s %s\n' "$host" "$drv"
-  else
-    printf '%-8s EVAL FAILED\n' "$host"
-    status=1
-  fi
+# A typo in a guard must fail here, not pass by never matching a host.
+for want in ${expect_unchanged[@]+"${expect_unchanged[@]}"}; do
+  case " $HOSTS " in
+    *" $want "*) ;;
+    *)
+      echo "!! --expect-unchanged '$want' is not in the flake (have: $HOSTS)" >&2
+      exit 2
+      ;;
+  esac
 done
 
-if [ "$update" = 1 ]; then
-  # A baseline written from a partial evaluation would silently STOP COVERING
-  # the hosts that failed: their lines are absent, so the next run sees nothing
-  # to compare. Refuse instead — an eval failure is the one thing this gate
-  # exists to catch, and it must not be able to erase itself from the record.
-  if [ "$status" != 0 ]; then
-    echo "!! baseline NOT updated: a host failed to evaluate (see above)." >&2
-    exit 1
-  fi
-  # Report what the record is about to say, so the diff is reviewable at the
-  # terminal too and not only in `git diff`.
-  if [ -f "$baseline_file" ]; then
-    while read -r host recorded; do
-      now="$(awk -v h="$host" '$1 == h { print $2 }' "$current")"
-      if [ -z "$now" ]; then
-        printf '   %s: dropped (no longer in the flake)\n' "$host"
-      elif [ "$now" != "$recorded" ]; then
-        printf '   %s: %s -> %s\n' "$host" "$recorded" "$now"
-      fi
-    done < "$baseline_file"
-    while read -r host drv; do
-      awk -v h="$host" '$1 == h { found = 1 } END { exit !found }' "$baseline_file" ||
-        printf '   %s: new -> %s\n' "$host" "$drv"
-    done < "$current"
-  fi
-  mv "$current" "$baseline_file"
-  trap - EXIT
-  echo "baseline updated: $baseline_file"
-  exit "$status"
+# The reference is fetched as a flake by REVISION, not read from the local
+# checkout: its drvPath must be evaluated against the flake.lock that commit
+# shipped — a lock bump legitimately moves every host, and evaluating the old
+# tree with the new lock would hide exactly that.
+slug="${GITHUB_REPOSITORY:-}"
+if [ -z "$slug" ]; then
+  slug="$({ git remote get-url origin 2>/dev/null || true; } |
+    sed -E 's#^(git@[^:]+:|https://[^/]+/)##; s#\.git$##')"
+fi
+baseline_sha="$({ git ls-remote origin refs/heads/verified 2>/dev/null || true; } | cut -f1)"
+if [ -z "$baseline_sha" ]; then
+  echo "-- no 'verified' ref reachable from origin — moves cannot be reported," >&2
+  echo "   evaluating for correctness only." >&2
+else
+  echo "-- baseline: verified @ ${baseline_sha}" >&2
 fi
 
-# A missing baseline file is a loud setup error, not a pass.
-if [ ! -f "$baseline_file" ]; then
-  echo "!! $baseline_file is missing — run '$0 --update-baseline' once and commit it." >&2
-  exit 1
-fi
+# stderr is deliberately NOT captured for the local evaluation: Nix emits
+# `warnings` as evaluation traces there, and hiding them would remove the
+# diagnostics this gate exists to surface.
+status=0
+tmpdir="$(mktemp -d)"
+trap 'rm -rf "$tmpdir"' EXIT
+current="$tmpdir/current"
 
-# Compare: every recorded host must still exist, and every drvPath must match —
-# an unnamed move fails here, naming both paths.
-while read -r host recorded; do
-  now="$(awk -v h="$host" '$1 == h { print $2 }' "$current")"
-  if [ -z "$now" ]; then
-    echo "!! ${host}: in the baseline but not in the flake — stale baseline entry." >&2
+note() {
+  case "$1" in
+    unchanged) printf 'unchanged vs verified' ;;
+    moved) printf 'MOVED vs verified' ;;
+    unknown) printf 'baseline unavailable' ;;
+    *) printf 'no verified ref to compare' ;;
+  esac
+}
+
+for host in $HOSTS; do
+  echo "-- evaluating ${host}"
+  if ! drv="$(nix eval --raw ".#nixosConfigurations.${host}.config.system.build.toplevel.drvPath")"; then
+    printf '   %s: EVAL FAILED\n' "$host" >&2
     status=1
-  elif [ "$now" != "$recorded" ]; then
-    echo "!! ${host} moved:" >&2
-    echo "!!   recorded: $recorded" >&2
-    echo "!!   current:  $now" >&2
-    echo "!! A move you cannot name is the failure. If this move is named, update" >&2
-    echo "!! $baseline_file in the same change (or run '$0 --update-baseline')." >&2
-    status=1
+    continue
   fi
-done < "$baseline_file"
+
+  state=unverified
+  if [ -n "$baseline_sha" ]; then
+    attr="nixosConfigurations.${host}.config.system.build.toplevel.drvPath"
+    # A failing baseline eval is not an error by itself — it only means there is
+    # no proven prior build for this host. Its stderr is printed rather than
+    # discarded: only that distinguishes "host absent on the baseline" from a
+    # broken eval (no network, GitHub rate limit).
+    base_err="$tmpdir/base-err.${host}"
+    if base="$(nix eval --raw "github:${slug}/${baseline_sha}#${attr}" 2>"$base_err")"; then
+      if [ "$drv" = "$base" ]; then state=unchanged; else state=moved; fi
+    else
+      state=unknown
+      printf '   %s: no baseline drvPath — cannot tell whether it moved\n' "$host" >&2
+      sed 's/^/     /' "$base_err" >&2
+    fi
+  fi
+
+  printf '%-8s %s  [%s]\n' "$host" "$drv" "$(note "$state")"
+  printf '%s %s %s\n' "$host" "$drv" "$state" >>"$current"
+done
+
+# The guard: a host named here must be proven byte-identical to the baseline. A
+# move is the failure it exists for; so is an unprovable state — silently passing
+# a guard whose comparison never ran is the failure mode this gate prevents.
+for want in ${expect_unchanged[@]+"${expect_unchanged[@]}"}; do
+  state="$(awk -v h="$want" '$1 == h { print $3 }' "$current")"
+  case "$state" in
+    unchanged) printf 'ok   %s: unchanged vs verified\n' "$want" ;;
+    moved)
+      echo "!! ${want} moved vs verified — the change reaches it unintentionally." >&2
+      status=1
+      ;;
+    unknown)
+      echo "!! cannot prove ${want} unchanged: no baseline drvPath for it." >&2
+      status=1
+      ;;
+    "")
+      echo "!! cannot prove ${want} unchanged: it did not evaluate." >&2
+      status=1
+      ;;
+    *)
+      echo "!! cannot prove ${want} unchanged: no 'verified' ref to compare against." >&2
+      status=1
+      ;;
+  esac
+done
 
 exit "$status"
-

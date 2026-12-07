@@ -173,4 +173,3 @@ GitHub key to re-add: this host has no clone.) See the table at the end of
 ---
 
 - Full generic walkthrough: [doc/bare-metal-geekom.md](bare-metal-geekom.md)
-- VM install path: [doc/install-vm.md](install-vm.md)

@@ -2,7 +2,6 @@
   lib,
   stdenvNoCC,
   fetchurl,
-  system,
 }:
 # herdr from upstream's prebuilt release binaries instead of the flake's
 # from-source build: that build measures ~5 min of buildPhase on a fast CI runner
@@ -28,17 +27,10 @@
 let
   pins = (builtins.fromJSON (builtins.readFile ./tool-pins.json)).herdr;
   version = pins.version;
-  srcs = {
-    x86_64-linux = {
-      url = "https://github.com/herdrdev/herdr/releases/download/v${version}/herdr-linux-x86_64";
-      hash = pins."x86_64-linux";
-    };
-    aarch64-linux = {
-      url = "https://github.com/herdrdev/herdr/releases/download/v${version}/herdr-linux-aarch64";
-      hash = pins."aarch64-linux";
-    };
+  src = {
+    url = "https://github.com/herdrdev/herdr/releases/download/v${version}/herdr-linux-x86_64";
+    hash = pins."x86_64-linux";
   };
-  src = srcs.${system} or (throw "herdr-prebuilt: unsupported system ${system}");
 in
 stdenvNoCC.mkDerivation {
   pname = "herdr-prebuilt";
@@ -69,10 +61,7 @@ stdenvNoCC.mkDerivation {
     homepage = "https://herdr.dev";
     license = lib.licenses.asl20;
     mainProgram = "herdr";
-    platforms = [
-      "x86_64-linux"
-      "aarch64-linux"
-    ];
+    platforms = [ "x86_64-linux" ];
     sourceProvenance = with lib.sourceTypes; [ binaryNativeCode ];
   };
 }

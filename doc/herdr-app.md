@@ -8,8 +8,7 @@ it is dev-gated via the [adoption ladder](adopting-tools.md).
 
 **Status: adopted on geekom only.** The gate is
 `local.dev.enable && local.desktop.enable`
-([modules/home/herdr-app.nix](../modules/home/herdr-app.nix)): the VM has `dev`
-but only a cage kiosk with no compositor for a GUI app, and `hplaptop` has
+([modules/home/herdr-app.nix](../modules/home/herdr-app.nix)): `hplaptop` has
 `desktop` but `dev` off. Herdr-app and the TUI coexist; neither manages the
 other.
 
@@ -106,7 +105,7 @@ Two things are special about this pair:
   `core_min`, so the guard compares the app's `core_min` against the core that
   would be pinned. `nfb` refuses an app bump that would break the pair and writes
   nothing (`v0.1.20 needs herdr-core >= 0.1.11, but the pin holds 0.1.10`).
-- **Both arches are cross-checked against the downloaded bytes.** The manifest's
+- **The pin is cross-checked against the downloaded bytes.** The manifest's
   hex hash is converted to SRI, then `nix store prefetch-file` must agree — a
   vendor-hosted manifest has no third-party digest to corroborate it.
 
@@ -115,8 +114,7 @@ Two things are special about this pair:
 Herdr mobile (`dev.herdr.app`) is a separate client of **herdr-core**, not of
 this app: it speaks SSH straight to `hc` and never reads `~/.config/herdr-app/`.
 Nothing in `settings.json`, `keys.json` or `layouts/` configures it. Its whole
-ingress is sshd — no `tailscale serve`, no HTTPS, no account, so it needs none
-of the Serve runbook that [ovis.md](ovis.md) needs for the herdr TUI.
+ingress is sshd — no `tailscale serve`, no HTTPS, no account.
 
 The app mints its key on the phone; it lives in `user.nix`'s `sshKey` list with
 the same `from=` scope as every other key ([remote-access.md](remote-access.md),

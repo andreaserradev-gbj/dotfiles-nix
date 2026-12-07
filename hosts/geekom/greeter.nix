@@ -22,7 +22,6 @@
 {
   lib,
   pkgs,
-  unstablePkgs,
   user,
   ...
 }:
@@ -76,26 +75,25 @@
   systemd.services.plymouth-poweroff.wantedBy = lib.mkForce [ ];
 
   # Password auth — a daily workstation with sops secrets and SSH keys on
-  # disk, not a kiosk (the VM's greetd uses `nullok` for exactly that
-  # reason). No `initial_session`: nothing autologins.
-  # The greeter runs from nixos-unstable — see the version note below.
-  services.greetd.settings.default_session.command = "${lib.getExe unstablePkgs.noctalia-greeter}";
+  # disk. No `initial_session`: nothing autologins. `pkgs.noctalia-greeter` is
+  # the unstable build via the host overlay (hosts/geekom/default.nix), so this
+  # command, the package list and the build-time checks agree.
+  services.greetd.settings.default_session.command = "${lib.getExe pkgs.noctalia-greeter}";
 
   # The greeter user list comes from AccountsService (D-Bus), which regreet's
   # module used to enable implicitly — now explicit. accountsservice on the
   # system bus confirmed by services.dbus.packages.
   services.accounts-daemon.enable = true;
 
-  # The greeter is the UNSTABLE package, not the channel's 1.3.1: 1.3.1 only
-  # applies [appearance.wallpaper] under the Synced scheme with a complete
-  # 16-key palette, and clears it for builtin schemes — 1.6.0 dropped both
-  # restrictions (upstream docs: wallpaper works with builtins like
-  # Catppuccin). Host-local reference — the flake guard rule allows
-  # `unstablePkgs` from hosts/geekom/. Keyboard: the session reads its layout
-  # from systemd-localed (features/desktop/nixos.nix sets it from
-  # user.keyboardLayout = "it"); this compositor reads ITS OWN keymap from
-  # greeter.toml and would fall back to "us" — so "it" here is not cosmetic,
-  # it is the IT password keys. numlock matches config/niri/config.kdl.
+  # The greeter must be the UNSTABLE package: the channel's build applies
+  # [appearance.wallpaper] only under a fully-populated Synced scheme and
+  # discards it for builtin schemes like Catppuccin.
+  #
+  # Keyboard: the session reads its layout from systemd-localed
+  # (features/desktop/nixos.nix sets it from `user.keyboardLayout`, defaulting
+  # to "us"); this compositor reads ITS OWN keymap from greeter.toml, so the
+  # layout below is the same value or the password keys differ between the
+  # greeter and the session. numlock matches config/niri/config.kdl.
   # `r`+`C` re-stage the wallpaper on every boot (tmpfiles-setup runs with
   # --create --remove, so `C` alone would never overwrite): the file is
   # user-managed — same path config/noctalia/config.toml points the session
@@ -107,7 +105,7 @@
     L+    /var/lib/noctalia-greeter/greeter.toml          -    -       -       - ${pkgs.writeText "noctalia-greeter-greeter.toml" ''
       # declarative; UI and Sync never write this — sync.toml holds runtime keys
       [keyboard]
-      layout = "it"
+      layout = "${user.keyboardLayout or "us"}"
       numlock = true
       # Builtin Catppuccin theme + declarative wallpaper; the absolute path
       # points at the staged copy from the `C` rule above — never the user's
@@ -121,8 +119,7 @@
       [output]
       # Same panel and scale as the user session, so the handoff does not
       # rescale the display. The name is the greeter's stable identifier
-      # (`noctalia-greeter outputs --details`); the DP-6 this once named never
-      # matched, so the greeter ran at the compositor default.
+      # (`noctalia-greeter outputs --details`).
       name = "PNP(BNQ) - BenQ PD3220U - HDMI-A-1"
       scale = 1.25
     ''}

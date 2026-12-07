@@ -1,7 +1,7 @@
 # Non-dev maintenance aliases — the ONLY source of `nrb`/`ngca` on hplaptop,
-# which has no local flake checkout, no `nh` and no `nvd`. The dev hosts (vm,
-# geekom) get the `nh`-based aliases from modules/home/shell.nix. HM's bash
-# module, enabled unconditionally in home.nix, is what manages these.
+# which has no local flake checkout, no `nh` and no `nvd`. geekom gets the
+# `nh`-based aliases from modules/home/shell.nix. HM's bash module, enabled
+# unconditionally in home.nix, is what manages these.
 {
   osConfig,
   lib,

@@ -3,12 +3,12 @@
 
   inputs = {
 
-    nixpkgs.url = "github:NixOs/nixpkgs/nixos-26.05";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
 
     # The escape hatch (doc/workflow.md, "Need a newer version before the next
     # release?"): a second nixpkgs, consumed for a small explicit selection of
     # tools. It moves daily, so never reference it from shared code.
-    nixpkgs-unstable.url = "github:NixOs/nixpkgs/nixos-unstable";
+    nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
 
     home-manager = {
       url = "github:nix-community/home-manager/release-26.05";
@@ -22,21 +22,6 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    # Not in nixpkgs, so the package comes from upstream's flake, TAG-PINNED —
-    # an unpinned github: input moves on every `nfu`. This `?ref=` must stay a
-    # literal (Nix's flake parser), so `nfb` (scripts/nfb.sh) rewrites it
-    # together with the version and hashes in tool-pins.json.
-    #
-    # `nixpkgs` follows our unstable (the tree omp's own lock is cut against);
-    # `nixpkgs-darwin-x64` follows stable instead, because that input only
-    # matters for x86_64-darwin, which no host here is — following it raw would
-    # add a third nixpkgs tree for zero benefit. What this repo installs is the
-    # prebuilt release from tool-pins.json, not the from-source build (doc/omp.md).
-    omp = {
-      url = "github:can1357/oh-my-pi?ref=v19.4.7";
-      inputs.nixpkgs.follows = "nixpkgs-unstable";
-      inputs.nixpkgs-darwin-x64.follows = "nixpkgs";
-    };
   };
 
   outputs =
@@ -45,7 +30,6 @@
       nixpkgs-unstable,
       home-manager,
       sops-nix,
-      omp,
       ...
     }:
     let
@@ -64,13 +48,12 @@
       # builds there.
       forAllSystems = nixpkgs.lib.genAttrs [
         "x86_64-linux"
-        "aarch64-linux"
         "aarch64-darwin"
       ];
 
       # Shared by every host; host-specific configuration (hostName, stateVersion,
       # hardware, display stack) lives in hosts/<host>/. A plain list rather than
-      # a mkSystem helper: at three hosts with no builder divergence the helper
+      # a mkSystem helper: at two hosts with no builder divergence the helper
       # would be indirection for ~10 saved lines.
       #
       # Every seam module is here, including the ones only one host switches on,
@@ -110,15 +93,10 @@
             home-manager.backupFileExtension = "backup";
             home-manager.extraSpecialArgs = {
               inherit user;
-              # The flake INPUT, not the package: modules/home/omp.nix imports
-              # omp's homeManagerModules.default, whose programs.omp.package
-              # already defaults to self.packages.<system>.default — threading
-              # the package too would be a second path to the same drv.
-              inherit omp;
-              # The unstable tree, for modules/home/ovis.nix's bun. Home Manager
-              # is a second module system with its own args: this binding is what
-              # makes the escape hatch reachable from a HM module at all. The
-              # referencing rule is the one below the host list, unchanged.
+              # The unstable tree, for modules/home/agy.nix's packages. Home
+              # Manager is a second module system with its own args: this binding
+              # is what makes the escape hatch reachable from a HM module at all.
+              # The referencing rule is the one below the host list, unchanged.
               inherit unstablePkgs;
             };
             home-manager.users.${user.username} = import ./home.nix;
@@ -138,17 +116,6 @@
       # does not move. The rule: reference `unstablePkgs` from a host file, or
       # from a shared module ONLY behind the dev gate — never from shared code
       # that every host evaluates unconditionally.
-      nixosConfigurations.nixos = nixpkgs.lib.nixosSystem {
-        system = "aarch64-linux";
-        specialArgs = {
-          user = users.nixos;
-          unstablePkgs = nixpkgs-unstable.legacyPackages.aarch64-linux;
-        };
-        modules = commonModules ++ [
-          ./hosts/vm
-        ];
-      };
-
       nixosConfigurations.geekom = nixpkgs.lib.nixosSystem {
         system = "x86_64-linux";
         specialArgs = {

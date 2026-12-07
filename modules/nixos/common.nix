@@ -40,6 +40,10 @@
 
   programs.zsh.enable = true;
 
+  # Compressed RAM swap, sized by nixpkgs from RAM: an OOM cushion with no
+  # disk swapfile to partition, and nothing to undo to revert.
+  zramSwap.enable = true;
+
   users.users.${user.username} = {
     isNormalUser = true;
     description = user.fullName;

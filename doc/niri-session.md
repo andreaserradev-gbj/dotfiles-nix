@@ -14,24 +14,24 @@ power → systemd → greetd (VT1)
 ```
 
 - **noctalia-greeter, hand-wired, unstable**: the greeter runs from
-  `unstablePkgs.noctalia-greeter` (the channel's 1.3.1 ignores
-  `[appearance.wallpaper]` on builtin schemes; 1.6.0 applies it — see the
-  version note in `hosts/geekom/greeter.nix`), but the unstable NixOS module
-  (`services.displayManager.noctalia-greeter`) is not adopted,
-  so `hosts/geekom/greeter.nix` assigns the greetd command and delivers
+  `pkgs.noctalia-greeter`, overlayed to the unstable build in
+  `hosts/geekom/default.nix` (the channel's 1.3.1 ignores
+  `[appearance.wallpaper]` on builtin schemes; 1.6.0 applies it). The unstable
+  NixOS module (`services.displayManager.noctalia-greeter`) is not adopted, so
+  `hosts/geekom/greeter.nix` assigns the greetd command and delivers
   `greeter.toml` through a systemd tmpfiles symlink — the same pattern the
   unstable module uses. The greeter bundles its own compositor, so the
   `niri validate` gate covers the session configs only, not the greeter.
 - **Password auth, no autologin**: a daily workstation with sops secrets and
-  SSH keys on disk. The VM's kiosk (`nullok`, no prompt) is the deliberate
-  contrast — [doc/vm-console.md](vm-console.md). The keyring unlock chains are
-  unchanged: greetd's PAM service wires `enableGnomeKeyring`, and Noctalia's
-  lock screen authenticates through PAM's `login` service.
-- **Keyboard layout is declared, not inherited**: the session's niri reads
-  its layout from systemd-localed (`user.keyboardLayout`), but the greeter
-  compositor reads its own `[keyboard]` from `greeter.toml` and would fall
-  back to `us`. `greeter.toml` sets `layout = "it"` from the same
-  `user.nix` field — change one, check the other.
+  SSH keys on disk. `greeter.toml` sets no `initial_session`, so nothing logs
+  in on its own. The keyring unlock chains are unchanged: greetd's PAM service
+  wires `enableGnomeKeyring`, and Noctalia's lock screen authenticates through
+  PAM's `login` service.
+- **Keyboard layout is declared, not inherited**: the session's niri reads its
+  layout from systemd-localed (`user.keyboardLayout`, default `us`), but the
+  greeter compositor reads its own `[keyboard]` from `greeter.toml` — which is
+  built from the same `user.keyboardLayout or "us"` expression, so the two
+  cannot disagree.
 - **Greeter theming is split: wallpaper declarative, palette/font by session
   sync**: greeter.toml wins over sync.toml on any key it sets, so the
   wallpaper is Nix-owned — a tmpfiles `r`+`C` copy stages

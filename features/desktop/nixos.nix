@@ -1,7 +1,7 @@
 # The desktop seam: imported by every host through commonModules, but wholly
-# inert unless the host sets `local.desktop.enable`. The VM leaves it off — it
-# runs a cage+foot kiosk on a software renderer and must not grow a GDM.
-# `local.*` is this repo's own option namespace; nothing upstream owns it.
+# inert unless the host sets `local.desktop.enable`. hplaptop (GNOME) and geekom
+# (niri) both turn it on. `local.*` is this repo's own option namespace; nothing
+# upstream owns it.
 {
   config,
   lib,
@@ -77,13 +77,14 @@ in
     # Bluetooth, EXPLICITLY — and this line is not redundant. GNOME already sets
     # `hardware.bluetooth.enable = mkDefault true`, so with this line deleted
     # Bluetooth would appear to work, but as a SIDE EFFECT of GNOME being
-    # installed: the planned Hyprland swap removes GNOME and would silently take
-    # it along, on a machine whose keyboard may be Bluetooth. An explicit `true`
-    # overrides a `mkDefault true` with no conflict.
+    # installed: geekom runs the niri session with no GNOME at all, on a machine
+    # whose keyboard may be Bluetooth. An explicit `true` overrides a
+    # `mkDefault true` with no conflict.
     #
     # NOT set on purpose: `powerOnBoot` (already true by default), and
-    # `services.blueman.enable` — GNOME owns the Bluetooth frontend; blueman is
-    # the Hyprland-era replacement for it, not a companion.
+    # `services.blueman.enable` — GNOME owns the Bluetooth frontend where GNOME
+    # runs; Noctalia serves that role in the niri session, so blueman is neither
+    # a companion nor a replacement here.
     hardware.bluetooth.enable = true;
 
     # Audio sinks reconnect to their last host on their own when they power on,
@@ -125,7 +126,7 @@ in
 
     # Printing, plus the mDNS that finds the printer. Same shape as Bluetooth
     # above, for the same reason: GNOME turns avahi on, so printer discovery
-    # would vanish with the Hyprland swap while cupsd kept running. `nssmdns4`
+    # would vanish on the GNOME-less host while cupsd kept running. `nssmdns4`
     # resolves `.local` names through NSS, so a stored `ipp://<host>.local`
     # queue keeps working. NO DRIVERS ON PURPOSE: the target advertises
     # `_ipp._tcp`, so CUPS drives it with no PPD; `hplip` is the fallback if
@@ -148,7 +149,7 @@ in
     #     route behind the `hpaio` backend.
     #
     # No frontend is added either: GNOME installs simple-scan ("Document
-    # Scanner"), and losing that at the Hyprland swap is obvious — no scanner
+    # Scanner"), and its absence on the GNOME-less host is obvious — no scanner
     # GUI — rather than a scanner that silently stops being found.
     hardware.sane.enable = true;
     hardware.sane.extraBackends = [ pkgs.sane-airscan ];
@@ -188,27 +189,9 @@ in
     # `shell-version` metadata, so a GNOME bump fails at eval until a matching
     # release lands.
     ++ lib.optionals (cfg.session == "gnome") [ pkgs.gnomeExtensions.dash-to-dock ]
-    # Files (nautilus) plus gvfs, the Trash/mount backend no file manager has
-    # built in — niri session only; hplaptop gets both from GNOME. loupe and
-    # celluloid are the session's double-click viewers, targeted by the MIME
-    # defaults in features/niri/mime.nix via these desktop-file IDs:
-    # org.gnome.Loupe.desktop, io.github.celluloid_player.Celluloid.desktop.
-    ++ lib.optionals (cfg.session == "niri") [
-      pkgs.nautilus
-      pkgs.gvfs
-      pkgs.loupe
-      pkgs.celluloid
-    ]
     # LibreOffice, its own sub-option and default false: geekom does not pull the
     # ~1GB closure. Only hplaptop enables it — Word/Excel compatibility for HR
     # work.
     ++ lib.optionals cfg.libreoffice.enable [ pkgs.libreoffice ];
-
-    # GIO clients learn trash://, mtp://, sftp:// … through gvfs's GIO modules;
-    # GNOME exported them via GIO_EXTRA_MODULES, so the niri session must —
-    # dconf starts the variable with its own dir and the lists merge. Next login.
-    environment.sessionVariables.GIO_EXTRA_MODULES = lib.mkIf (cfg.session == "niri") [
-      "${pkgs.gvfs}/lib/gio/modules"
-    ];
   };
 }

@@ -1,8 +1,7 @@
 # AGENTS.md — orientation for AI agents working in this repo
 
-One flake, three hosts (`nixos` = aarch64 UTM VM, **dormant** — config kept
-evaluating; recreate with `doc/install-vm.md`; `geekom` and `hplaptop` =
-x86_64), two layers (system + Home Manager) built by one `nixos-rebuild`.
+One flake, two hosts (`geekom`, `hplaptop`, both x86_64-linux), two layers
+(system + Home Manager) built by one `nixos-rebuild`.
 Start from the [README](README.md) for the model and the
 [documentation index](README.md#documentation-index) for task-specific depth.
 
@@ -17,9 +16,10 @@ Start from the [README](README.md) for the model and the
    Upgrading the NixOS release never changes them
    (see [doc/workflow.md](doc/workflow.md), "Upgrading to a new NixOS release").
 3. **Blast radius: `modules/` moves every host; `hosts/<host>/` moves one.**
-   Before editing a shared module, run `./scripts/check-hosts.sh` and record
-   the printed `drvPath`s; after editing, run it again. A move is fine when you
-   can explain it: `nvd diff` between the two closures — or
+   `./scripts/check-hosts.sh` prints each host's `drvPath` and marks every host
+   `unchanged` / `MOVED` against `origin/verified`; pass
+   `--expect-unchanged <host>` to make a guarded move fail the run. A move is
+   fine when you can explain it: `nvd diff` between the two closures — or
    `nix store diff-closures` on a host without `nvd`, which includes
    `hplaptop` — where an empty package diff is a real explanation. A move you
    cannot name is the failure. `hplaptop` is updated by her user running
@@ -103,11 +103,10 @@ Start from the [README](README.md) for the model and the
 
 The [README's documentation index](README.md#documentation-index) maps each
 topic to the doc that owns it — rebuilds and release upgrades
-([doc/workflow.md](doc/workflow.md)), installs ([doc/install-vm.md](doc/install-vm.md)
-plus the two bare-metal docs), dev shells
-([doc/dev-environments.md](doc/dev-environments.md)), adopting a tool
-([doc/adopting-tools.md](doc/adopting-tools.md)), the VM console
-([doc/vm-console.md](doc/vm-console.md)), feature layout and the import-order
+([doc/workflow.md](doc/workflow.md)), installs (the two bare-metal docs),
+dev shells ([doc/dev-environments.md](doc/dev-environments.md)), adopting a tool
+([doc/adopting-tools.md](doc/adopting-tools.md)), the niri session
+([doc/niri-session.md](doc/niri-session.md)), feature layout and the import-order
 property ([doc/dendritic-pattern.md](doc/dendritic-pattern.md)), and gotchas
 ([doc/troubleshooting.md](doc/troubleshooting.md)).
 
@@ -116,11 +115,10 @@ property ([doc/dendritic-pattern.md](doc/dendritic-pattern.md)), and gotchas
 1. `git add` the changed files.
 2. Diff adds more comment lines than code lines? Cut before committing.
 3. `./scripts/check-hosts.sh` — every host must still evaluate, and the
-   `drvPath` deltas must match your intent (shared change → all hosts move;
-   host change → exactly one moves). The gate compares against
-   `scripts/drvpath-baseline`, so a named move also needs
-   `--update-baseline` in the same change. An input bump (`nfu`/`nfb`) does
-   that for you; any other move does not.
+   `drvPath` deltas must match your intent (shared change → both hosts move;
+   host change → exactly one moves). It compares dynamically against
+   `origin/verified`, so a named move needs nothing recorded; use
+   `--expect-unchanged <host>` for the hosts that must not move.
 4. Docs changed? Check every `](...)` link resolves and keep files under
    ~500 lines (split when a doc grows past that).
 5. **Push issued?** A commit whose CI fails cannot reach hplaptop, but fix or

@@ -2,7 +2,6 @@
   lib,
   stdenvNoCC,
   fetchurl,
-  system,
 }:
 # omp (oh-my-pi) from upstream's prebuilt release binaries instead of the flake's
 # from-source build: that build takes ~31 min on a fast CI runner, no binary cache
@@ -21,24 +20,16 @@
 # libstdc++/libgcc NEEDEDs that stock NixOS does not ship.
 #
 # Trust trade-off: the hash pins the exact bytes (fixed-output derivation), but
-# nobody re-derives them; the from-source fallback is one attribute away
-# (omp.nix). `nfb` (scripts/nfb.sh) bumps version + hashes in tool-pins.json and
-# re-locks the matching flake input, so pin and module cannot disagree. Full
-# trade-offs: doc/omp.md.
+# nobody re-derives them. There is no flake input to fall back to: `nfb`
+# (scripts/nfb.sh) bumps version + hash in tool-pins.json in one step, so pin and
+# module cannot disagree. Full trade-offs: doc/omp.md.
 let
   pins = (builtins.fromJSON (builtins.readFile ./tool-pins.json)).omp;
   version = pins.version;
-  srcs = {
-    x86_64-linux = {
-      url = "https://github.com/can1357/oh-my-pi/releases/download/v${version}/omp-linux-x64";
-      hash = pins."x86_64-linux";
-    };
-    aarch64-linux = {
-      url = "https://github.com/can1357/oh-my-pi/releases/download/v${version}/omp-linux-arm64";
-      hash = pins."aarch64-linux";
-    };
+  src = {
+    url = "https://github.com/can1357/oh-my-pi/releases/download/v${version}/omp-linux-x64";
+    hash = pins."x86_64-linux";
   };
-  src = srcs.${system} or (throw "omp-prebuilt: unsupported system ${system}");
 in
 stdenvNoCC.mkDerivation {
   pname = "omp-prebuilt";
@@ -69,10 +60,7 @@ stdenvNoCC.mkDerivation {
     homepage = "https://omp.sh";
     license = lib.licenses.mit;
     mainProgram = "omp";
-    platforms = [
-      "x86_64-linux"
-      "aarch64-linux"
-    ];
+    platforms = [ "x86_64-linux" ];
     sourceProvenance = with lib.sourceTypes; [ binaryNativeCode ];
   };
 }

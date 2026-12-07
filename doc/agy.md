@@ -6,9 +6,8 @@ Both run on a flat **Google AI Pro** subscription tied to one Google account.
 They are installed on **geekom only** as ordinary tools — nothing in this repo
 orchestrates them, wraps them, or feeds them to another agent
 ([adoption ladder](adopting-tools.md)). The gate is `local.dev.enable` &&
-`local.desktop.enable`, the same pair `herdr-app` uses: the VM has no compositor
-and hplaptop has no dev tooling, so neither ever sees a subscription-bound
-binary.
+`local.desktop.enable`, the same pair `herdr-app` uses: hplaptop has no dev
+tooling, so she never sees a subscription-bound binary.
 
 **Status: installed and configured on geekom (`antigravity-cli` 1.5.21,
 `antigravity-ide` 2.9.0, `nixos` + `context7` MCP servers connected, 36 skills
@@ -97,8 +96,8 @@ token by construction.
 | `antigravity-cli` | ~305 MiB in-store | geekom |
 | `antigravity-ide` | ~1.6 GiB, ~195 MB download | geekom |
 
-The VM and hplaptop evaluate this module to the empty config and never receive
-either package.
+hplaptop evaluates this module to the empty config and never receives either
+package.
 
 ## Skills
 

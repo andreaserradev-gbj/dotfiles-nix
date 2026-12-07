@@ -94,10 +94,9 @@ text**.
 ./scripts/check-hosts.sh
 ```
 
-It evaluates **every** host and prints its system `drvPath`. It builds nothing
-and touches no system, and because Nix evaluation is architecture-independent
-it checks x86_64 `geekom` from the aarch64 VM and vice versa — verified in both
-directions, giving byte-identical results.
+It evaluates **every** host and prints its system `drvPath`, marked against
+`origin/verified`. It builds nothing and touches no system, so it is safe to run
+from any host or from the Mac over SSH.
 
 > **`nix flake check` will not do this for you.** It does not evaluate
 > `nixosConfigurations` at all, so a typo in whichever host you are *not*
@@ -110,32 +109,24 @@ Use the printed `drvPath` as a before/after reference around any change:
 - A host that moves for a reason you cannot name has not been understood.
 
 That is the check that makes editing `modules/` safe. Touching a shared module
-should move every host's hash; touching `hosts/geekom/` should move exactly one.
+should move both hosts; touching `hosts/geekom/` should move exactly one.
 
-The comparison is mechanical, not a habit: [`scripts/drvpath-baseline`](../scripts/drvpath-baseline)
-records every host's `drvPath` in the repo, and a host whose evaluation moved
-while its recorded line did not **fails** the script. A move you intended is
-re-recorded in the same change, and the reason goes in the commit message next
-to it:
+Every host is marked against `origin/verified` in the same evaluation pass, so
+a move is *reported*, not failed — the movers are exactly what CI's build
+matrix receives. The hard stop is the guard:
 
 ```sh
-./scripts/check-hosts.sh --update-baseline
+./scripts/check-hosts.sh --expect-unchanged hplaptop   # repeatable
 ```
 
-`nfu` and `nfb` move hosts whenever the bumped input reaches their closure —
-`nixpkgs` reaches most of them, the pinned omp/herdr prebuilts only the hosts
-that install them — so both run the recorder themselves
-([`scripts/record-baseline.sh`](../scripts/record-baseline.sh)): it re-records
-the baseline, prints each host's old → new drvPath, and stages the file with
-the bump. No separate step is needed, except after an `ovis` bump whose plugin
-build fails: `nfb` then leaves the baseline alone on purpose
-([doc/ovis.md](ovis.md), "`nfb` and the pin"). Any other intended move (a hand
-edit that shifts a host) still needs `./scripts/check-hosts.sh --update-baseline`
-in the same change.
+A guarded host must come back `unchanged`. A guard that cannot be proven — no
+`verified` ref, no baseline `drvPath` for that host, an evaluation failure —
+fails too, so a guard never passes by not running. Nothing is recorded in the
+repo, so an input bump (`nfu`/`nfb`) needs no extra step: name the move in the
+commit message and let CI build it.
 
-The baseline is not the `verified` ref in the CI section below — that one
-decides what CI *builds*; this file decides whether an evaluation *move* is
-expected.
+The `verified` comparison here is the same one the CI section below uses to
+decide what to build; there is no second baseline file.
 
 ## CI
 
@@ -143,9 +134,10 @@ expected.
 GitHub for every push to `main` and every PR, in four stages:
 
 1. **evaluate** — on an x86_64 runner: `nix fmt -- --ci` (format check, fails
-   on an unformatted file), `statix check .`, `deadnix --fail`, and
-   `./scripts/check-hosts.sh`. The eval step is the same gate as above, on
-   purpose: evaluation is arch-independent, so the aarch64 VM is covered too.
+   on an unformatted file), `statix check .`, `deadnix --fail`, `shellcheck`,
+   and `./scripts/check-hosts.sh`. The eval step is the same gate as above, on
+   purpose: evaluation is architecture-independent, so a host of either arch is
+   covered from one runner.
    In a fresh CI checkout every file is git-tracked, so the format check covers
    everything; a local bare `nix fmt` on a dirty tree skips untracked files
    (treefmt's git walk) and then only the pre-commit hook covers the staged set.
@@ -177,8 +169,7 @@ GitHub for every push to `main` and every PR, in four stages:
    could skip a build on the strength of one that never succeeded.
 
    The candidate set (`geekom hplaptop`) is named in `ci.yml`, not in the
-   script, so the "what does CI build" policy stays next to the comment that
-   explains why the aarch64 VM is excluded.
+   script, so the "what does CI build" policy lives in one file.
 3. **gate** — the single required status check. It always runs and just
    aggregates the jobs above, accepting a `build` result of either `success`
    or `skipped`.
@@ -239,19 +230,16 @@ The AGENTS.md rule that a failing commit is fixed or reverted promptly still
 matters, though for a different reason than it was written for: while `main` is
 red, `verified` stops advancing and the laptop quietly stops receiving updates.
 
-The aarch64 VM is **not** in the build matrix: it is dormant (README's host
-list) and only `evaluate` covers it — `ci.yml` carries the reason next to the
-candidate list. If the build
-jobs ever start *compiling* instead of substituting, look for drift (an input
-off the stable channel), not for disk space — the 60-minute job timeout
-bounds what that drift scenario can burn.
+If the build jobs ever start *compiling* instead of substituting, look for drift
+(an input off the stable channel), not for disk space — the 60-minute job
+timeout bounds what that drift scenario can burn.
 
 ## Upgrading to a new NixOS release
 
 The release is pinned in exactly **two URLs** in `flake.nix`:
 
 ```nix
-nixpkgs.url = "github:NixOs/nixpkgs/nixos-<release>";
+nixpkgs.url = "github:NixOS/nixpkgs/nixos-<release>";
 home-manager.url = "github:nix-community/home-manager/release-<release>";
 ```
 
@@ -326,7 +314,7 @@ The escape hatch is a second nixpkgs input tracking `nixos-unstable`,
 consumed for a **small, explicit selection of tools**:
 
 ```nix
-inputs.nixpkgs-unstable.url = "github:NixOs/nixpkgs/nixos-unstable";
+inputs.nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
 ```
 
 The input exists in [flake.nix](../flake.nix) today, and the binding is
@@ -390,8 +378,7 @@ load-bearing after the flake takes over.
 
 ---
 
-- Install walkthroughs: [doc/install-vm.md](install-vm.md),
-  [doc/bare-metal-geekom.md](bare-metal-geekom.md),
+- Install walkthroughs: [doc/bare-metal-geekom.md](bare-metal-geekom.md),
   [doc/bare-metal-hplaptop.md](bare-metal-hplaptop.md)
 - Per-project dev shells: [doc/dev-environments.md](dev-environments.md)
 - Common failure modes: [doc/troubleshooting.md](troubleshooting.md)

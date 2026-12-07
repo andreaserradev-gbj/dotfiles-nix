@@ -1,30 +1,19 @@
-# The niri session's NixOS half: the compositor, its packages and the services
-# GNOME used to provide. Not a seam — there is no `local.*` option here. A host
-# that wants the session imports this feature BY NAME from the registry and
-# sets `local.desktop.session = "niri"` itself: the setting stays with the host
-# because it is the host's choice, not the feature's.
+# The niri session's NixOS half. Not a seam (no `local.*` option): a host
+# imports this feature BY NAME and sets `local.desktop.session = "niri"` itself,
+# because the choice is the host's.
 {
   pkgs,
   ...
 }:
 {
-  # The channel's niri 26.04 still ships a niri-session that calls the
-  # blanket `systemctl --user import-environment`; systemd 260 answers that
-  # with "Calling import-environment without a list of variable names is
-  # deprecated", and niri-session runs with its stdout on the login VT, so
-  # the warning prints on screen during login. Upstream fixed it (niri
-  # 4adbf00) but no release carries it yet, so the fixed script is carried
-  # in config/niri/niri-session and installed OVER the packaged one.
+  # The channel's niri still ships a niri-session whose blanket
+  # `systemctl --user import-environment` makes systemd 260 print a deprecation
+  # warning on the login VT; the fixed script in config/niri/niri-session is
+  # installed OVER it, as a script swap rather than a source patch so the Rust
+  # build stays cache-substitutable.
   #
-  # Installed after the build, not patched into the source: niri is a
-  # buildRustPackage, so patching its tree would invalidate the cargo build
-  # and rebuild niri from source on every CI run (~15 min). Replacing one
-  # installed script leaves the Rust build untouched and cache-substitutable
-  # (the join builds in seconds).
-  #
-  # The guard fails the build once the packaged script no longer has the
-  # blanket call — that is the signal that upstream shipped the fix, and this
-  # override and config/niri/niri-session should both be deleted.
+  # The guard fails the build once the packaged script loses the blanket call;
+  # that is the signal to delete this override and config/niri/niri-session.
   programs.niri.enable = true;
   programs.niri.package =
     (pkgs.symlinkJoin {
@@ -44,71 +33,51 @@
       '';
     }).overrideAttrs
       (_: {
-        # The nixpkgs module puts this package in displayManager.sessionPackages,
-        # which asserts the package carries `providedSessions`; symlinkJoin does
-        # not inherit the passthru of the package it joins.
+        # displayManager.sessionPackages asserts `providedSessions`, which
+        # symlinkJoin does not inherit from the package it joins.
         passthru.providedSessions = pkgs.niri.providedSessions;
       });
-  # Recording backend for the fullscreen paths of the screen-toolkit plugin
-  # (config/noctalia/config.toml): the module wraps gsr-kms-server with
-  # cap_sys_admin+ep, so capture is promptless — the
-  # xdg-desktop-portal-gnome chooser this avoids does not render under niri
-  # (xdg-desktop-portal#2039). Region recording uses wl-screenrec instead.
+  # Fullscreen capture for the screen-toolkit plugin: the module wraps
+  # gsr-kms-server with cap_sys_admin+ep, so it is promptless — the
+  # portal-gnome chooser does not render under niri (xdg-desktop-portal#2039).
   programs.gpu-screen-recorder.enable = true;
 
-  # Explicit-enable trio for the niri session, each currently a GNOME
-  # `mkDefault` the greetd cutover would otherwise silently remove with GNOME:
-  # ibus off kills the keyboard-notification autostart entry (its NotShowIn
-  # fires under niri), dconf serves HM `dconf.settings`, gnome-keyring backs
-  # the lock screen's PAM unlock. Same pattern as bluetooth in
-  # features/desktop/nixos.nix.
+  # Each is a GNOME `mkDefault` the greetd cutover would otherwise drop: ibus
+  # off kills its autostart entry, dconf serves HM `dconf.settings`,
+  # gnome-keyring backs the lock screen's PAM unlock.
   i18n.inputMethod.enable = false;
   programs.dconf.enable = true;
   services.gnome.gnome-keyring.enable = true;
 
-  # The packages that make that session usable. The merged
-  # `environment.systemPackages` order is load-bearing
-  # (doc/dendritic-pattern.md), so the list keeps the importing host's
-  # original order:
-  #   noctalia           — the shell. `pkgs.noctalia` is overlayed to
-  #                        `unstablePkgs.noctalia` by the importing host
-  #                        (hosts/geekom/default.nix); the overlay rather than a
-  #                        swap here because the Home Manager validator below
-  #                        runs the same `pkgs` (features/niri/home.nix).
-  #   xwayland-satellite — niri's X11 integration needs this ON PATH; the
-  #                        nixpkgs module passes enableXWayland = false, so
-  #                        without it every X11 app is unavailable and niri
-  #                        logs "error spawning xwayland-satellite".
+  # The merged `environment.systemPackages` order is load-bearing
+  # (doc/dendritic-pattern.md), so this list keeps the importing host's order.
+  # `pkgs.noctalia` is overlayed by the importing host so the Home Manager
+  # validator (features/niri/home.nix) runs the same `pkgs`;
+  # xwayland-satellite must be ON PATH because the nixpkgs module passes
+  # enableXWayland = false; hplaptop gets nautilus/gvfs/loupe from GNOME, so
+  # those are the session's own.
   environment.systemPackages = [
-    # Vial — GUI for configuring QMK/VIA keyboards in real time. Not a session
-    # component: it rides this list because it shared the host's list, and its
-    # udev ACL rule stays with the host — the serial it matches is that box's
-    # keyboard. The package's own rule is MODE=0666 on EVERY hidraw device, so
-    # it is not installed; the host's rule is that narrowed to Vial controllers.
-    pkgs.vial
-
-    # The niri session's shell and its X11 bridge, for the reasons given
-    # above.
     pkgs.noctalia
-    # TRIAL (uncommitted): greeter packages on PATH for the greeter user and
-    # the polkit action under /share/polkit-1 (pkexec appearance sync).
+    # Started as the `greeter` user, which needs the binary and the polkit
+    # action for the pkexec appearance sync.
     pkgs.noctalia-greeter
     pkgs.xwayland-satellite
+
+    # Double-click viewers the MIME defaults in features/niri/mime.nix target.
+    pkgs.nautilus
+    pkgs.gvfs
+    pkgs.loupe
+    pkgs.celluloid
 
     # Region picker for screen-toolkit's region recording and its
     # Annotate Window click waiter.
     pkgs.slurp
 
-    # PATH tools for the community capture plugin alexander/screen-toolkit
-    # (config/noctalia/config.toml); a missing tool degrades single features.
-    # satty serves markup while the shell's own annotate IPC (5.3.0+) is not
-    # what the installed plugin release asks for, notify-send the recording
-    # toast (the plugin's own notify API is text-only).
-    # translate-shell (optional upstream) and hyprctl (Hyprland-only) are
-    # omitted; pulseaudio is here only for pactl.
+    # PATH tools for the community capture plugin (config/noctalia/config.toml);
+    # a missing one degrades a single feature. pulseaudio is here only for
+    # pactl, notify-send for the recording toast.
     pkgs.hyprpicker
     pkgs.tesseract
-    pkgs.imagemagick
     pkgs.zbar
     pkgs.bc
     pkgs.wl-screenrec
@@ -119,4 +88,10 @@
     pkgs.satty
     pkgs.libnotify
   ];
+
+  # trash://, mtp://, sftp:// … reach GIO clients only through gvfs's modules,
+  # which GNOME exported and this session must too (dconf's own dir merges in).
+  # imagemagick stays in features/desktop/nixos.nix: a session host has that
+  # seam on, so repeating it would name one store path twice.
+  environment.sessionVariables.GIO_EXTRA_MODULES = [ "${pkgs.gvfs}/lib/gio/modules" ];
 }

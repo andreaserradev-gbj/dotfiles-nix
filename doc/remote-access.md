@@ -12,7 +12,7 @@ login ([doc/herdr.md](herdr.md), "The unit"). SSH itself needs no login.
 |---|---|---|
 | LAN | sshd on :22, open on every interface | [features/dev/nixos.nix](../features/dev/nixos.nix) (`local.dev.enable`) |
 | tailnet | WireGuard, UDP 41641, nothing opened on the router | [hosts/geekom/default.nix](../hosts/geekom/default.nix) (`services.tailscale`) |
-| HTTPS to the app | `tailscale serve` → `127.0.0.1:7317`, tailnet-only | **half Nix, half manual**: `services.tailscale.extraSetFlags` sets the operator in [hosts/geekom/default.nix](../hosts/geekom/default.nix); Serve itself is enabled once in the admin console, then `tailscale serve --bg --https=443 http://127.0.0.1:7317` — runbook in [ovis.md](ovis.md) |
+| HTTPS to a local service | `tailscale serve` → a loopback port, tailnet-only | **half Nix, half manual**: `services.tailscale.extraSetFlags` sets the operator in [hosts/geekom/default.nix](../hosts/geekom/default.nix); Serve itself is enabled once in the admin console, then `tailscale serve --bg --https=8443 http://127.0.0.1:5173` — runbook in [dev-environments.md](dev-environments.md) |
 
 LAN :22 stays open on purpose: it is the only recovery path when the tailnet
 is down. The control on who can use it is the key scope, not the port.

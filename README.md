@@ -1,6 +1,6 @@
 # dotfiles-nix
 
-![dotfiles-nix — one flake, three machines](assets/social-preview.png)
+![dotfiles-nix — one flake, two machines](assets/social-preview.png)
 
 > **Public for learning purposes only.** This is my personal machine
 > configuration, published so others can read, compare ideas, or fork it for
@@ -12,10 +12,10 @@
 > the [license is MIT](#license) and stripping it to your machines is the
 > intended use. See [Forking](#forking) for the files to edit first.
 
-Personal NixOS configuration for **three machines built from one flake** — an
-Apple Silicon development VM, an x86_64 desktop, and an x86_64 laptop for a
-non-technical user. One command rebuilds the system and my `$HOME` on any host
-with a checkout of this repo:
+Personal NixOS configuration for **two machines built from one flake** — an
+x86_64 desktop and an x86_64 laptop for a non-technical user. One command
+rebuilds the system and my `$HOME` on either host with a checkout of this
+repo:
 
 ```sh
 sudo nixos-rebuild switch --flake .
@@ -29,27 +29,20 @@ remember or mistype.
 
 | attr       | directory           | architecture    | machine                 | console                      |
 | ---------- | ------------------- | --------------- | ----------------------- | ---------------------------- |
-| `nixos`    | `hosts/vm/`         | `aarch64-linux` | UTM VM on Apple Silicon, **dormant** | cage + foot kiosk, autologin |
 | `geekom`   | `hosts/geekom/`     | `x86_64-linux`  | GEEKOM A9 Max mini PC   | niri + Noctalia via greetd/noctalia-greeter (one session) |
 | `hplaptop` | `hosts/hplaptop/`   | `x86_64-linux`  | HP laptop (Intel i5)    | vanilla GNOME on GDM         |
 
-> **The VM's two names are not a typo.** Its flake attr is `nixos` because that
-> has to match `networking.hostName` — which is what the no-attr rebuild
-> resolves against — while its directory is `hosts/vm/`. `bootstrap.sh` carries
-> an explicit attr→directory mapping for exactly this reason: deriving
-> `hosts/$HOST/` directly would fetch a 404 for the VM alone.
->
-> **`nixos` is dormant** — aarch64 UTM VM, config kept evaluating; recreate it
-> with [doc/install-vm.md](doc/install-vm.md).
+> **The flake attr is the hostname.** `bootstrap.sh` maps `<host>` to
+> `hosts/<host>/`, and both names match `networking.hostName`, which is what the
+> no-attr rebuild resolves against.
 
 ## The model
 
-macOS is the host and stays imperative (always-latest apps, browser, mail).
-The VM is the reproducible dev environment — not a daily driver, but the part
-worth being able to rebuild from scratch and get back byte-for-byte. `geekom`
-is a real desktop that gets sat at, so it runs the niri + Noctalia desktop and a
-browser rather than a terminal kiosk. `hplaptop` is maintained on-site and updated by a
-single alias.
+macOS is where the repo is edited and stays imperative (always-latest apps,
+browser, mail); it builds no host, only the `devShells`/`formatter` outputs.
+`geekom` is a real desktop that gets sat at, so it runs the niri + Noctalia
+session and a browser. `hplaptop` is maintained on-site and updated by a single
+alias.
 
 Everything lives in a single flake with two layers folded together:
 
@@ -67,10 +60,9 @@ did.
 ## Layout
 
 ```
-flake.nix              nixosConfigurations.nixos (aarch64) + .geekom + .hplaptop (x86_64)
+flake.nix              nixosConfigurations.geekom + .hplaptop (both x86_64-linux)
 user.nix               personal identity per host, plus the repo URL `nrb` updates from
 home.nix               Home Manager entrypoint — imports modules/home/
-hosts/vm/              the aarch64 UTM VM
 hosts/geekom/          the x86_64 mini PC
 hosts/hplaptop/        the x86_64 HP laptop (non-technical user, no dev tooling)
   default.nix            hostName, stateVersion, hardware, display stack
@@ -91,8 +83,8 @@ config/<tool>/…        verbatim assets referenced by the modules (nvim tree,
 doc/                   the documentation set — see the index below
   dendritic-pattern.md  features and `local.*` seams, the feature registry, and the import-order property
 scripts/changed-hosts.sh  which hosts moved since `verified` — CI's build matrix
-scripts/check-hosts.sh the multi-host regression gate
-scripts/record-baseline.sh  re-record the drvPath baseline after an input bump (`nfu`/`nfb`)
+scripts/check-hosts.sh the multi-host gate: every host vs `origin/verified`, `--expect-unchanged <host>` to guard one
+scripts/nfb.sh         bump the pinned tools in modules/home/tool-pins.json
 scripts/pre-commit     git hook: `nixfmt --check` on staged .nix — self-installed by .envrc
 statix.toml            statix (Nix linter) config — applies in CI and devShell
 templates/devshell/    per-project dev shell template
@@ -116,19 +108,16 @@ bootstrap.sh           one-command install of any host, from a live ISO
 
 | document                       | what it covers                                            |
 | ------------------------------ | --------------------------------------------------------- |
-| [doc/install-vm.md](doc/install-vm.md)             | Installing the UTM VM: `bootstrap.sh`, SSH setup, manual fallback |
 | [doc/bare-metal-geekom.md](doc/bare-metal-geekom.md) | The full bare-metal runbook: firmware, wifi, Bluetooth, suspend |
 | [doc/bare-metal-hplaptop.md](doc/bare-metal-hplaptop.md) | The hplaptop delta: design constraints, suspend, updates via `nrb` |
 | [doc/workflow.md](doc/workflow.md)                 | Rebuild aliases, which command from where, release upgrades, `/etc/nixos` cleanup |
 | [doc/secrets.md](doc/secrets.md)                   | sops-nix: storage model, edit/rotate/rekey workflow, trust boundary, credential tiers |
 | [doc/dev-environments.md](doc/dev-environments.md) | Per-project dev shells: the `devshell` template, direnv, SSH port forwards |
 | [doc/adopting-tools.md](doc/adopting-tools.md)     | Trying a new tool and promoting it into the flake: triage, trial, promotion |
-| [doc/vm-console.md](doc/vm-console.md)             | The cage + foot local console and its known limitations |
 | [doc/niri-session.md](doc/niri-session.md)         | geekom's only session: greetd → noctalia-greeter with Noctalia, recovery, why not sway/Hyprland, gotchas |
 | [doc/local-llm.md](doc/local-llm.md)               | Local LLM inference on geekom: hardware budget, tuning decisions, measured baselines, future-model protocol |
 | [doc/herdr.md](doc/herdr.md)                       | herdr (agent workspace manager): zellij coexistence, what Nix owns, tag-bump checklist (`nfb`), keymap and state gotchas |
 | [doc/omp.md](doc/omp.md)                           | omp / oh-my-pi (coding agent): Nix-owned vs stateful, MCP servers, per-host API key |
-| [doc/ovis.md](doc/ovis.md)                         | ovis (herdr's web and phone client): what Nix owns, the no-credential env rule, the unstable-bun floor |
 | [doc/herdr-app.md](doc/herdr-app.md)               | herdr-app (desktop client on herdr-core): ownership, the write-through `settings.json`, keymap, inert self-updater, manifest bumps |
 | [doc/agy.md](doc/agy.md)                           | agy (Google Antigravity CLI + IDE): terms-based policy, no agent executes it, Nix vs npx ownership, unfree private set, costs |
 | [doc/dendritic-pattern.md](doc/dendritic-pattern.md) | The dendritic pattern: features and `local.*` seams, the feature registry, and why the import ORDER moves `drvPath`s |
@@ -138,12 +127,9 @@ bootstrap.sh           one-command install of any host, from a live ISO
 ## Quickstart pointers
 
 - **Rebuild / update / roll back** → [doc/workflow.md](doc/workflow.md)
-- **New machine** → [doc/install-vm.md](doc/install-vm.md) (VM) or
-  [doc/bare-metal-geekom.md](doc/bare-metal-geekom.md) (hardware)
+- **New machine** → [doc/bare-metal-geekom.md](doc/bare-metal-geekom.md) (hardware)
 - **New tool** → [doc/adopting-tools.md](doc/adopting-tools.md)
-- **Something broke** → [doc/troubleshooting.md](doc/troubleshooting.md),
-  and if the VM console is the only thing reachable:
-  [doc/vm-console.md](doc/vm-console.md)
+- **Something broke** → [doc/troubleshooting.md](doc/troubleshooting.md)
 
 ## Forking
 

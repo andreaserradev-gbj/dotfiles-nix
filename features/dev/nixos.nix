@@ -71,9 +71,9 @@ in
     };
 
     # Ollama. The ENABLE is shared, the PACKAGE is not: this CPU-only default is
-    # all the aarch64 VM can use (it renders in software, no GPU to talk to),
-    # while geekom overrides it to ollama-vulkan in its own host file, next to the
-    # GPU that reasoning applies to.
+    # what a host without an AMD GPU gets, while geekom overrides it to
+    # ollama-vulkan in its own host file, next to the GPU that reasoning applies
+    # to.
     #
     # Deliberately NOT setting `services.ollama.acceleration`: it was REMOVED in
     # 26.05 and any config that sets it fails to evaluate — tutorials still show

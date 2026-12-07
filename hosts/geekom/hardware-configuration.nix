@@ -18,10 +18,10 @@
     (modulesPath + "/installer/scan/not-detected.nix")
   ];
 
-  # Generated on the box, 2026-08-07. Two absences are the evidence this file is
-  # real rather than copied: no `virtio_pci` (that one belongs to the VM), and
-  # no `ahci` — lspci shows this board carries no SATA controller at all, so the
-  # placeholder's guess was wrong and the generated list wins.
+  # Generated on the box. Two absences are the evidence this file is real rather
+  # than copied: no `virtio_pci`, and no `ahci` — lspci shows this board carries
+  # no SATA controller at all, so the placeholder's guess was wrong and the
+  # generated list wins.
   boot.initrd.availableKernelModules = [
     "nvme"
     "xhci_pci"

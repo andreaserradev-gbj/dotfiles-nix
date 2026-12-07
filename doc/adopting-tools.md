@@ -150,9 +150,9 @@ config, so she never sees the tool.
 
 1. `git add` everything — flakes see tracked files only, the golden rule in
    [AGENTS.md](../AGENTS.md).
-2. `./scripts/check-hosts.sh` before and after. Expected: the VM (`nixos` in
-   the flake's attr names) and `geekom` move; **`hplaptop` is byte-identical**
-   — explain every move ([doc/workflow.md](workflow.md)).
+2. `./scripts/check-hosts.sh` before and after. Expected: `geekom` moves and
+   **`hplaptop` is byte-identical** — explain every move
+   ([doc/workflow.md](workflow.md)).
 3. PR → CI → auto-merge, per [AGENTS.md](../AGENTS.md)'s release cycle.
 4. Revert is the payoff for doing it this way: `git restore --staged
    --worktree` plus one rebuild. No profile surgery, GC reclaims the store.

@@ -7,7 +7,7 @@
 # herdr — terminal workspace manager for coding agents, adopted per
 # doc/adopting-tools.md. Same gate as the other dev-only HM modules: hplaptop
 # evaluates this to the empty config and never sees the package or the two
-# config assets below.
+# config assets below. geekom is the only host that enables it.
 #
 # The version of record is the `herdr` entry in modules/home/tool-pins.json, not
 # a flake input (there is none). `nfb` bumps it and re-fetches the vendored
@@ -18,21 +18,7 @@ let
   # Prebuilt: upstream's static-PIE release binary — modules/home/herdr-prebuilt.nix
   # says why. The vendored assets below are text in this repo and never depended
   # on the source build.
-  herdrPkg = pkgs.callPackage ./herdr-prebuilt.nix {
-    system = pkgs.stdenv.hostPlatform.system;
-  };
-
-  # reviewr plugin (persiyanov/herdr-reviewr): FOD tarball + vendored manifest
-  # assembled into a store directory. Ownership is by reference, not copy:
-  # `herdr plugin link` points the user's plugin registry at this immutable
-  # path; it is idempotent across switches and re-points itself when a bump
-  # changes the path, so no uninstall/install churn is needed. The plugin runs
-  # with full user privileges — the pin and the vendored manifest are the
-  # review surface, same trust shape as herdr-prebuilt above.
-  herdrReviewrPlugin = pkgs.callPackage ./herdr-reviewr-prebuilt.nix {
-    system = pkgs.stdenv.hostPlatform.system;
-    manifestSrc = ../../config/herdr/plugins/reviewr-herdr-plugin.toml;
-  };
+  herdrPkg = pkgs.callPackage ./herdr-prebuilt.nix { };
 in
 lib.mkIf osConfig.local.dev.enable {
   home.packages = [ herdrPkg ];
@@ -50,13 +36,6 @@ lib.mkIf osConfig.local.dev.enable {
   home.file.".omp/agent/extensions/herdr-omp-agent-state.ts".source =
     ../../config/omp/herdr-omp-agent-state.ts;
 
-  # Runs on every switch; with no server running it still registers (plugin
-  # link needs only the user's registry). A link failure must fail the switch:
-  # pin, manifest and binary are then out of agreement.
-  home.activation.linkHerdrReviewr = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-    $DRY_RUN_CMD ${herdrPkg}/bin/herdr plugin link ${herdrReviewrPlugin}
-  '';
-
   # The server as a systemd USER unit.
   #
   # THE INVARIANT: the server's environment is inherited by every pane and every
@@ -66,9 +45,8 @@ lib.mkIf osConfig.local.dev.enable {
   #
   # `WantedBy=graphical-session.target` is necessary but NOT sufficient: niri
   # imports its variables into the user manager in stages, around the moment the
-  # target is reached. So on a desktop host the unit does not exec herdr
-  # directly; ExecStart waits for the manager to have the variables and then
-  # execs the server with them.
+  # target is reached. So the unit does not exec herdr directly; ExecStart waits
+  # for the manager to have the variables and then execs the server with them.
   #
   # One unit, not two, and that is deliberate. A separate waiter has to be
   # ordered against this one, and every ordering tried here closed a cycle with
@@ -135,28 +113,22 @@ lib.mkIf osConfig.local.dev.enable {
           # terminal-launched server makes the unit exit 1 and on-failure retries
           # into failed/start-limit-hit. String match — `herdr status server`
           # exits 0 in both states. ExecCondition belongs in [Service]; in [Unit]
-          # it is silently ignored.
+          # it is silently ignored. The trailing WAYLAND_DISPLAY test is inert as
+          # written (systemd does not run a shell, so `&& test …` lands in `sh`'s
+          # positional args); it is kept byte-for-byte until someone decides
+          # whether the session-env wait belongs here or in herdrStart.
           ExecCondition =
             "/bin/sh -c '! ${herdrPkg}/bin/herdr status server | grep -q \"^status: running\"'"
-            + lib.optionalString osConfig.local.desktop.enable " && test -n \"$WAYLAND_DISPLAY\"";
-          ExecStart =
-            if osConfig.local.desktop.enable then
-              "${herdrStart}/bin/herdr-start"
-            else
-              "${herdrPkg}/bin/herdr server";
+            + " && test -n \"$WAYLAND_DISPLAY\"";
+          ExecStart = "${herdrStart}/bin/herdr-start";
           Restart = "on-failure";
           RestartSec = 5;
         };
-        # Keyed on the same seam that decides whether a graphical session exists:
-        # geekom (niri) gets a session-scoped server, the VM's cage kiosk — which
-        # starts no such target — keeps the boot one. There is no session import
-        # to race there, and panes inherit cage's own environment.
-        Install.WantedBy =
-          lib.optionals (!osConfig.local.desktop.enable) [ "default.target" ]
-          ++ lib.optionals osConfig.local.desktop.enable [ "graphical-session.target" ];
+        # Session-scoped: herdr exists on geekom's niri session only, and the
+        # gate that turns this module on is the same one that builds that session.
+        Install.WantedBy = [ "graphical-session.target" ];
       };
     };
   # No HERDR_STARTUP_CWD: a client attach to a workspace-less server creates
-  # the workspace itself (cwd $HOME) — the case on the VM, where the boot
-  # target has the server up before anyone attaches.
+  # the workspace itself (cwd $HOME).
 }
