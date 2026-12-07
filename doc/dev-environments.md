@@ -29,13 +29,11 @@ second nixpkgs.
 > Commit the generated `flake.lock` too: it pins the exact nixpkgs revision, so
 > the shell is reproducible for anyone who builds the project.
 
-The VM has no browser — its console is the cage + foot kiosk
-([doc/vm-console.md](vm-console.md)) — so reach a dev server from the Mac by
-forwarding its port over SSH:
+On a host you are not sitting at, reach a dev server by forwarding its port over
+SSH:
 
 ```bash
-# on the Mac
-ssh -L 5173:[::1]:5173 nixos    # then open http://localhost:5173
+ssh -L 5173:[::1]:5173 geekom    # then open http://localhost:5173
 ```
 
 > **Vite binds IPv6.** Vite resolves `localhost` to `::1`, not `127.0.0.1`, so
@@ -54,8 +52,8 @@ vts                       # extra args pass through: vts --open
 ```
 
 On geekom the `:8443` ingress is registered once and then survives reboots
-(`tailscale serve --bg --https=8443 http://127.0.0.1:5173`); it is one entry
-per port, so ovis keeps `:443` and neither link disturbs the other. `:8443`
+(`tailscale serve --bg --https=8443 http://127.0.0.1:5173`); it is one entry per
+port, so any other Serve entry on a different port is independent of it. `:8443`
 does **not** start Vite — with no dev server it answers 502.
 
 Why the three flags, none of them optional:

@@ -3,12 +3,12 @@
 
   inputs = {
 
-    nixpkgs.url = "github:NixOs/nixpkgs/nixos-26.05";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
 
     # The escape hatch (doc/workflow.md, "Need a newer version before the next
     # release?"): a second nixpkgs, consumed for a small explicit selection of
     # tools. It moves daily, so never reference it from shared code.
-    nixpkgs-unstable.url = "github:NixOs/nixpkgs/nixos-unstable";
+    nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
 
     home-manager = {
       url = "github:nix-community/home-manager/release-26.05";

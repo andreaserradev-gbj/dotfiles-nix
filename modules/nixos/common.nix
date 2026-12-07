@@ -40,6 +40,12 @@
 
   programs.zsh.enable = true;
 
+  # Compressed RAM swap, sized by nixpkgs from RAM. It is the OOM cushion for
+  # both boxes (64 GB workstation running LLMs and Docker, 256 GB laptop) without
+  # a disk swapfile, and it keeps a stalled build from taking the session with
+  # it. Nothing needs repartitioning to revert.
+  zramSwap.enable = true;
+
   users.users.${user.username} = {
     isNormalUser = true;
     description = user.fullName;

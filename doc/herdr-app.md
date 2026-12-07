@@ -115,8 +115,7 @@ Two things are special about this pair:
 Herdr mobile (`dev.herdr.app`) is a separate client of **herdr-core**, not of
 this app: it speaks SSH straight to `hc` and never reads `~/.config/herdr-app/`.
 Nothing in `settings.json`, `keys.json` or `layouts/` configures it. Its whole
-ingress is sshd — no `tailscale serve`, no HTTPS, no account, so it needs none
-of the Serve runbook that [ovis.md](ovis.md) needs for the herdr TUI.
+ingress is sshd — no `tailscale serve`, no HTTPS, no account.
 
 The app mints its key on the phone; it lives in `user.nix`'s `sshKey` list with
 the same `from=` scope as every other key ([remote-access.md](remote-access.md),

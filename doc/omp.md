@@ -13,14 +13,14 @@ would let a release change the harness under recorded results.
 
 [modules/home/omp.nix](../modules/home/omp.nix) wraps its whole body in
 `lib.mkIf osConfig.local.dev.enable`; `hplaptop` (dev off) evaluates it to the
-empty config. The flake input is threaded via `home-manager.extraSpecialArgs` —
-the threading shape [adopting-tools.md](adopting-tools.md) step 2 requires when
-the *package* comes from a flake input (herdr, a locally built FOD, needs none).
+empty config. The module is self-contained: no flake input, no
+`programs.omp.settings` option, nothing threaded through
+`home-manager.extraSpecialArgs` for it.
 
 | artifact | owned by | how it gets there |
 |---|---|---|
-| omp binary | Nix | `omp` flake input (tag-pinned, `programs.omp.package` → [omp-prebuilt.nix](../modules/home/omp-prebuilt.nix)); version + both hashes from the `omp` entry in [tool-pins.json](../modules/home/tool-pins.json) |
-| `~/.omp/agent/config.yml` | **Nix-declared, writable copy** | upstream HM module: `programs.omp.settings`; re-imposed on every `home-manager switch` |
+| omp binary | Nix | prebuilt FOD → `home.packages` ([omp-prebuilt.nix](../modules/home/omp-prebuilt.nix)); version + the x86_64-linux hash from the `omp` entry in [tool-pins.json](../modules/home/tool-pins.json) |
+| `~/.omp/agent/config.yml` | **Nix-declared, writable copy** | `home.activation.ompConfig` installs the rendered `pkgs.formats.yaml` file at mode 600 on every switch |
 | `~/.omp/agent/mcp.json` | Nix | `home.file` in [omp.nix](../modules/home/omp.nix), store symlink |
 | `~/.omp/agent/AGENTS.md` (global agent rules) | Nix | `home.file` in omp.nix, store symlink from [config/agents/AGENTS.md](../config/agents/AGENTS.md) |
 | herdr extension (`~/.omp/agent/extensions/herdr-omp-agent-state.ts`) | Nix | vendored asset, deployed by [herdr.nix](../modules/home/herdr.nix) — see [herdr.md](herdr.md) |
@@ -32,10 +32,10 @@ the *package* comes from a flake input (herdr, a locally built FOD, needs none).
 ## What Nix declares
 
 **omp rewrites its own `config.yml` at runtime** (`/settings`, `/model` role
-persistence, onboarding completion — flock + atomic rewrite), so the upstream
-module deploys a *writable copy* and re-imposes the declared `programs.omp.settings`
-on every switch: a runtime edit survives until the next `home-manager switch`,
-then loses to the declaration. **Anything not declared in
+persistence, onboarding completion — flock + atomic rewrite), so the activation
+deploys a *writable copy* (never a store symlink) and re-imposes the declared
+settings on every switch: a runtime edit survives until the next
+`home-manager switch`, then loses to the declaration. **Anything not declared in
 [omp.nix](../modules/home/omp.nix) is silently lost at the next rebuild** — extend
 that block rather than re-picking at runtime. The declared keys and their reasons
 are commented there; two consequences worth stating here:
@@ -173,23 +173,18 @@ with `herdr integration status` (expect `omp: current`).
 
 **`nfb`** (`scripts/nfb.sh`, alias in [shell.nix](../modules/home/shell.nix)) does
 the mechanical half: it checks upstream's latest release, asks before writing, then
-updates the version + both hashes in
-[tool-pins.json](../modules/home/tool-pins.json), the `?ref=` in
-[flake.nix](../flake.nix) and the lock entry for the `omp` input — so the pin and
-the binary can no longer disagree. Hashes come from the release's own SHA256
-digest, cross-checked against a download of this host's asset. The `?ref=` must
-stay a literal Nix string (a computed input URL is rejected by the flake parser),
-which is why the pin file cannot feed `inputs.*.url` — see the comment on the input.
+updates the version + the x86_64-linux hash in
+[tool-pins.json](../modules/home/tool-pins.json). There is no flake input and no
+lock entry to move — `omp` is a pin-only prebuilt FOD. The hash comes from the
+release's own SHA256 digest, cross-checked against a download of this host's
+asset.
 
 1. `nfb`, answer `y` for omp. The HM module and its settings are written for the
    pinned version's compiled-in `CURRENT_SETUP_VERSION`, so the pin bump and the
    settings move together.
-2. `git diff` — `tool-pins.json` (three fields) + `flake.nix` + `flake.lock`,
-   nothing else.
-3. `git add` everything, `./scripts/check-hosts.sh`: expect the dev hosts to move,
-   `hplaptop` byte-identical (dev-gated). `nfb` re-records
-   `scripts/drvpath-baseline` itself, so the gate passes without a manual
-   `--update-baseline`.
+2. `git diff` — `tool-pins.json` only.
+3. `git add` everything, `./scripts/check-hosts.sh --expect-unchanged hplaptop`:
+   expect geekom to move, hplaptop byte-identical (dev-gated).
 4. **No compile happens** — CI substitutes the ~263 MiB prebuilt, so a FOD failure
    here means the hash or URL is wrong, not a build issue.
 5. `nrp`, rebuild, then `omp --version` on the host to confirm the binary moved

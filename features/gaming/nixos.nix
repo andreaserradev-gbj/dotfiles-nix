@@ -47,7 +47,7 @@ in
     environment.systemPackages = [ pkgs.mangohud ];
 
     # Raises the CPU governor only while a game runs, so the box does not idle
-    # pinned at `performance` at its GDM screen. Per game: `gamemoderun %command%`.
+    # pinned at `performance` between sessions. Per game: `gamemoderun %command%`.
     programs.gamemode.enable = true;
   };
 }

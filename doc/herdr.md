@@ -22,12 +22,11 @@ evaluates it to the empty config.
 
 | artifact | owned by | how it gets there |
 |---|---|---|
-| herdr binary | Nix | upstream's prebuilt release FOD ([herdr-prebuilt.nix](../modules/home/herdr-prebuilt.nix), called with `callPackage` — no host carries a `herdr` arg) → `home.packages`, dev-gated; version + both hashes from the `herdr` entry in [tool-pins.json](../modules/home/tool-pins.json) |
+| herdr binary | Nix | upstream's prebuilt release FOD ([herdr-prebuilt.nix](../modules/home/herdr-prebuilt.nix), called with `callPackage` — no host carries a `herdr` arg) → `home.packages`, dev-gated; version + the x86_64-linux hash from the `herdr` entry in [tool-pins.json](../modules/home/tool-pins.json) |
 | `~/.config/herdr/config.toml` | Nix | `xdg.configFile` from the verbatim asset [config/herdr/config.toml](../config/herdr/config.toml) |
 | `~/.omp/agent/extensions/herdr-omp-agent-state.ts` | Nix | `home.file` from the vendored byte-for-byte copy [config/omp/herdr-omp-agent-state.ts](../config/omp/herdr-omp-agent-state.ts) — omp's base directory is `~/.omp/agent/`, not `~/.config/omp/` |
 | agent skill (`~/.agents/skills/herdr/SKILL.md`) | **npx, manual** | `npx skills add herdrdev/herdr --skill herdr -g` |
-| reviewr plugin (`persiyanov.reviewr`, `~/.config/herdr/plugins`) | Nix | musl release tarball + vendored manifest [reviewr-herdr-plugin.toml](../config/herdr/plugins/reviewr-herdr-plugin.toml) assembled by [herdr-reviewr-prebuilt.nix](../modules/home/herdr-reviewr-prebuilt.nix) into a store dir; `home.activation` in [herdr.nix](../modules/home/herdr.nix) runs `herdr plugin link` on it every switch |
-| ovis plugin (`devswha.ovis`, `~/.config/herdr/plugins`) | Nix | built from the pinned tag by [ovis-prebuilt.nix](../modules/home/ovis-prebuilt.nix) (no server asset is released, so this one is not a prebuilt FOD); `home.activation` in [ovis.nix](../modules/home/ovis.nix) links it, dev-gated. Ownership, the access model and the tailnet runbook: [ovis.md](ovis.md) |
+| plugins (`~/.config/herdr/plugins`) | **the user's registry** | no module links one: `herdr plugin` owns that directory, and a store path a module linked would outlive the module |
 | `~/.config/systemd/user/herdr.service` | Nix | user unit from [herdr.nix](../modules/home/herdr.nix) (dev-gated), pulled in by `graphical-session.target` so panes inherit the session environment — see "The unit" below |
 
 The agent extension is deployed by [modules/home/herdr.nix](../modules/home/herdr.nix),
@@ -66,8 +65,7 @@ tab switching) — the whole set mirrors zellij's navigation
 of truth for the list). The alternates are herdr's own defaults re-declared, not
 invented — a configured list **replaces** that action's default, so the desktop
 entries must stay — and they exist for keyboards with no Alt and no arrows (the
-phone over SSH). `prefix+d` is deliberately not among them: reviewr owns it
-below. The bare singles are **arrows**, not `alt+hjkl`: neovim
+phone over SSH). The bare singles are **arrows**, not `alt+hjkl`: neovim
 claims `alt+h` (toggle-hidden in grep/fzf pickers), and any bare alt-letter here
 swallows it before it reaches the pane. Arrows leave hjkl to the app inside the
 pane, and zellij already trains the Alt-arrow habit. Zoom's bare single is
@@ -77,9 +75,8 @@ worth knowing: there is **no quit key** (`prefix+q` *detaches* — the server ke
 running; killing it is a CLI action), and wider zellij-mirror bindings were
 deliberately left out of the asset — extend it after testing, don't ship
 unverified keymap claims. Plugin actions bind as `[[keys.command]]` with
-`type = "plugin_action"` and the qualified `plugin.id.action`; reviewr's toggle
-lives on `prefix+d` (`prefix+r` is resize_mode, and bare alt-letters would
-swallow keys inside panes).
+`type = "plugin_action"` and the qualified `plugin.id.action`; no plugin is
+installed by this repo, so none is bound here.
 
 Shell-out bindings use the same `[[keys.command]]` block with `type = "popup"`
 (a floating pane that takes all input until the command exits) or `"shell"`
@@ -230,38 +227,30 @@ socket — only exist after a graphical login anyway. `linger` (geekom's host fi
 is still on, so a user manager survives a logout for SSH; it does not start
 herdr.
 
-The VM is the exception: its cage kiosk (`hosts/vm/default.nix`) is a **system**
-unit and starts no `graphical-session.target`, so the module keeps
-`default.target` for a host where `local.desktop.enable` is off. There is no
-session import to race there, and panes inherit cage's own environment.
-
 ## Update checklist (per nfb bump)
 
 **`nfb`** (`scripts/nfb.sh`, alias in [shell.nix](../modules/home/shell.nix)) does
-the mechanical half: it checks each pinned tool's latest release (herdr and the
-reviewr plugin alike), asks before writing, then updates the version + both
-hashes in [tool-pins.json](../modules/home/tool-pins.json) and re-fetches the
-vendored assets whose bytes moved — herdr's two agent assets and reviewr's
-plugin manifest, all guarded against upstream path/format changes. So pin,
-binaries and assets cannot drift apart. Hashes come from the release's own
-SHA256 digest, cross-checked against a
-download of this host's asset. herdr has **no flake input**: as a prebuilt FOD the
-input fed nothing but an unexercised fallback, so it and its lock nodes are gone —
-the `tool-pins.json` entry is the pin of record.
+the mechanical half: it checks each pinned tool's latest release, asks before
+writing, then updates the version + the x86_64-linux hash in
+[tool-pins.json](../modules/home/tool-pins.json) and re-fetches the vendored
+assets whose bytes moved — herdr's agent asset, guarded against upstream
+path/format changes. So pin, binary and asset cannot drift apart. Hashes come
+from the release's own SHA256 digest, cross-checked against a download of this
+host's asset. herdr has **no flake input** and no repo carries one for any
+pinned tool: the `tool-pins.json` entry is the pin of record, and `nfb` touches
+neither `flake.nix` nor `flake.lock`.
 
-1. `nfb`, answer `y` for herdr (and for reviewr when it offers).
-2. `git diff` — `tool-pins.json` (three fields per bumped tool) plus vendored
-   assets **if** their bytes moved; `nfb` prints the old → new marker line for
-   each re-vendored asset.
+1. `nfb`, answer `y` for herdr.
+2. `git diff` — `tool-pins.json` (version + hash) plus vendored assets **if**
+   their bytes moved; `nfb` prints the old → new marker line for each
+   re-vendored asset.
    Upstream vendoring renames
    `src/integration/assets/omp/herdr-agent-state.ts` to the `config/omp/…` name;
    the copy is byte-for-byte — review it, never edit it.
 3. Re-run the skill install (`npx skills add herdrdev/herdr --skill herdr -g`) —
    still manual, and also needed on a new machine (`nfb` prints the reminder).
-4. `git add` everything, `./scripts/check-hosts.sh`: expect `vm` + `geekom`
-   drvPaths to move, `hplaptop` byte-identical. `nfb` re-records
-   `scripts/drvpath-baseline` itself, so the gate passes without a manual
-   `--update-baseline`.
+4. `git add` everything, `./scripts/check-hosts.sh --expect-unchanged hplaptop`:
+   expect geekom to move, hplaptop byte-identical.
 5. `nrp`, rebuild, then `herdr --version` and `herdr integration status` (expect
    `omp: current`) to confirm binary and asset moved together.
 6. PR → CI → squash merge per [workflow.md](workflow.md).

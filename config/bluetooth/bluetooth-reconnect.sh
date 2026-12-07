@@ -1,8 +1,13 @@
+#!/bin/sh
 # Reconnect trusted Bluetooth audio devices at login. Runs as the
-# bluetooth-reconnect user unit (modules/nixos/desktop.nix).
+# bluetooth-reconnect user unit (features/desktop/nixos.nix).
 #
 # End state this run guarantees: every trusted audio device connected, with
 # its A2DP transport negotiated against THIS session's PipeWire.
+#
+# POSIX sh on purpose: the unit embeds this file into a generated bash script,
+# and the header keeps `shellcheck -x` linting it instead of guessing the shell.
+set -eu
 
 # The session's PipeWire registers its A2DP endpoints with bluetoothd a moment
 # AFTER graphical-session.target is reached (observed ~1 s). A connect landing

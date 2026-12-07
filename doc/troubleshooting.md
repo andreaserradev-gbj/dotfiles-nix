@@ -52,4 +52,4 @@
 ---
 
 - Daily workflow and rebuild aliases: [doc/workflow.md](workflow.md)
-- Local console fallback when SSH is down: [doc/vm-console.md](vm-console.md)
+- Reaching a host whose SSH is down: [doc/bare-metal-geekom.md](bare-metal-geekom.md)

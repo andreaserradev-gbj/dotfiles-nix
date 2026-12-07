@@ -1,7 +1,7 @@
 # Installing on bare metal — geekom
 
-The VM walkthrough ([doc/install-vm.md](install-vm.md)) assumes UTM. This is the
-same install on real hardware, in the order it has to happen. The traps below are
+This is the install on real hardware, in the order it has to happen. The traps
+below are
 the ones that bit on the way through, plus the ones the flake's own code leaves
 in the path — a future self should not have to re-derive any of it.
 
@@ -62,9 +62,9 @@ UEFI Firmware Settings.
 
 ## 3. Write and boot the ISO
 
-Write the **x86_64** minimal ISO — not the aarch64 one the VM uses. Verify its
-SHA256 before writing, verify the stick after, and label it physically; an
-unlabelled USB stick is indistinguishable from every other one in the drawer.
+Write the **x86_64** minimal ISO. Verify its SHA256 before writing, verify the
+stick after, and label it physically; an unlabelled USB stick is
+indistinguishable from every other one in the drawer.
 
 Boot it with **F7**.
 
@@ -113,7 +113,7 @@ against `ls -l /dev/disk/by-id/` on the machine in front of you, and on any
 other board replace it. Then **commit and push before installing** —
 `bootstrap.sh` reads that layout from GitHub, not from your working tree; a
 forgotten push fails safely, because the script refuses to run against a
-`PLACEHOLDER` path ([doc/install-vm.md](install-vm.md), section 2).
+`PLACEHOLDER` path.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/andreaserradev-gbj/dotfiles-nix/main/bootstrap.sh \
@@ -234,7 +234,7 @@ bluetoothctl
 
 **Inbound, from the Mac.** sshd and the password-auth lockout come from the dev
 gate, and the authorized key from `sshKey` in `user.nix` — documented once in
-[doc/install-vm.md](install-vm.md), section 3. That field is a **list** whose
+[doc/secrets.md](secrets.md) and `user.nix`. That field is a **list** whose
 entries each carry a `from=` scope; it currently holds the phone's key, so a
 freshly installed geekom inherits it at build time.
 What you also need is to clear the stale host key:
@@ -263,14 +263,12 @@ Host geekom
   ServerAliveCountMax 3
 ```
 
-> **Do not copy the `Host nixos` block.** Its `StrictHostKeyChecking no` and
-> `UserKnownHostsFile /dev/null` are safe only on the throwaway VM
-> ([doc/install-vm.md](install-vm.md), section 3) — on this real LAN they would
-> disable host-key verification where it actually matters.
+> **Never disable host-key verification here.** `StrictHostKeyChecking no`
+> with `UserKnownHostsFile /dev/null` would throw away the only proof that the
+> address still belongs to this machine.
 
 > **Pin the address with a DHCP reservation on the router**, keyed to the MAC
-> from `ip link`. The VM can hardcode an IP because UTM's vmnet assigns
-> deterministically; a LAN lease has no such guarantee and **will** move — after
+> from `ip link`. A LAN lease has no guarantee and **will** move — after
 > which the alias, and every `known_hosts` entry, points at whatever device took
 > the address over. If the router is not yours to configure, the declarative
 > alternative is mDNS: avahi is already on for printer and scanner discovery
@@ -345,6 +343,5 @@ when it is a surprise. Listing them is the whole point.
 
 ---
 
-- VM install path: [doc/install-vm.md](install-vm.md)
 - hplaptop delta: [doc/bare-metal-hplaptop.md](bare-metal-hplaptop.md)
 - Rebuild aliases: [doc/workflow.md](workflow.md)

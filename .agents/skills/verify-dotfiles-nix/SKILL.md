@@ -8,9 +8,9 @@ description: >
 
 # Verify dotfiles-nix
 
-The "app" is the flake itself: three NixOS hosts (`geekom`, `hplaptop`, `nixos`)
-built from one `nixosConfigurations` set. There are no servers, ports, services,
-or seed data. Verification = **evaluate → lint → diff → build**. Activation
+The "app" is the flake itself: two NixOS hosts (`geekom`, `hplaptop`) built from
+one `nixosConfigurations` set. There are no servers, ports, services, or seed
+data. Verification = **evaluate → lint → diff → build**. Activation
 (`nrs` / `nrt` / `nrb` / any `nh os switch`) is NEVER agent-run: it mutates the
 machine and needs the user's explicit go-ahead (see "Activation" below).
 
@@ -33,27 +33,26 @@ machine and needs the user's explicit go-ahead (see "Activation" below).
 ./scripts/check-hosts.sh
 ```
 
-Exit 0 + one `<host> <drvPath>` line per host (~20 s warm):
+Exit 0 + one `<host> <drvPath> [state]` line per host (~20 s warm), where
+`state` is `unchanged vs verified` / `MOVED vs verified`:
 
 ```
-geekom   /nix/store/najailfl0aq1vny4axmmswjj03zfs8yn-nixos-system-geekom-26.05….drv
-hplaptop /nix/store/v1zwdfkzpnxkg6bmpxh2axyg0275cgab-nixos-system-hplaptop-26.05….drv
-nixos    /nix/store/xb90baxgk4fn1dg14mk6s1inl577r4y2-nixos-system-nixos-26.05….drv
+geekom   /nix/store/…-nixos-system-geekom-26.05….drv  [MOVED vs verified]
+hplaptop /nix/store/…-nixos-system-hplaptop-26.05….drv  [unchanged vs verified]
 ```
 
 - It prints an `!! WARNING: untracked files` block BEFORE any result when the
   tree is dirty in the git-index sense — never reason from a green run that
   showed this warning; `git add` and rerun.
-- Record the drvPaths. Around any change, a host you did not mean to touch must
-  keep the SAME drvPath; the drvPath is the identity CI compares against the
-  `verified` ref.
-- The comparison is enforced: `scripts/drvpath-baseline` holds every host's
-  recorded drvPath, and any host that moved without a baseline edit fails the
-  script (exit 1). When the move IS intended, re-record it in the same change
-  with `./scripts/check-hosts.sh --update-baseline` (or
-  `scripts/record-baseline.sh`, which does that and stages the file) and name
-  the reason in the commit message. `nfu` and `nfb` do this already, so an
-  input bump needs no manual step.
+- A host you did not mean to touch must keep the SAME drvPath; the drvPath is
+  the identity CI compares against the `verified` ref.
+- The comparison is dynamic: every host is marked against `origin/verified` in
+  one evaluation pass, and a move is reported, not failed — CI hands exactly the
+  movers to the build matrix. The hard stop is `--expect-unchanged <host>`
+  (repeatable): that host must come back `unchanged`, and a guard that cannot be
+  proven (no `verified` ref, no baseline drvPath for the host, an eval failure)
+  fails too. Nothing is recorded in the repo, so an input bump needs no extra
+  step.
 
 ## 2. Lint — exactly what CI's `evaluate` job runs
 
@@ -120,7 +119,8 @@ and stop — activation is their call.
 ## Evidence checklist ("verified" means all of these)
 
 1. `check-hosts.sh` green with no untracked warning; unchanged hosts kept their
-   drvPath, exactly the intended hosts moved.
+   drvPath, exactly the intended hosts moved (guard them with
+   `--expect-unchanged`).
 2. Lint trio green (`nix fmt -- --ci`, `statix check .`, `deadnix --fail`).
 3. `changed-hosts.sh` output matches intent (which hosts MOVED, vs `verified`).
 4. Every MOVED host's toplevel built from cache substitution.
