@@ -34,10 +34,55 @@ let
     };
     config.allowUnfreePredicate = p: builtins.elem (lib.getName p) denied;
   };
+
+  context7Wrapper = pkgs.callPackage ./agy-context7.nix { };
+
+  # GENERATED, not a repo asset, and that is the one exception to the
+  # verbatim-asset rule: both entries are store paths the module computes, so a
+  # checked-in copy would be a second thing to keep in sync (and would drift on
+  # any nixpkgs bump). The values are still static text — no secret is templated
+  # here; context7's token comes from the wrapper at process start.
+  #
+  # Schema: one transport per server. `command` (+ optional args/env/cwd) for
+  # stdio. Deliberately NOT set: enabledTools/disabledTools (the agent should
+  # see everything both servers offer) and tools.*.eager (eager schemas cost
+  # tokens every turn; lazy is the default and correct here).
+  mcpConfig = pkgs.writeText "agy-mcp_config.json" (
+    builtins.toJSON {
+      mcpServers = {
+        # nixpkgs and NixOS option docs, the same server omp uses
+        # (modules/home/omp.nix). stdio, no credentials.
+        nixos.command = "${pkgs.mcp-nixos}/bin/mcp-nixos";
+        # context7: the wrapper reads /run/secrets/CONTEXT7_API_KEY itself,
+        # because agy does not expand ${VAR} in this file.
+        context7 = {
+          command = "${context7Wrapper}/bin/context7-mcp-wrapped";
+          # Well under agy's 300 s connect default: a docs lookup that has not
+          # answered in a minute is not going to.
+          timeoutSeconds = 60;
+        };
+      };
+    }
+  );
 in
 lib.mkIf (osConfig.local.dev.enable && osConfig.local.desktop.enable) {
   home.packages = [
     agyPkgs.antigravity-cli
     agyPkgs.antigravity-ide
+    # The context7 MCP server as agy reaches it. Installed here (not in its own
+    # module) so the handshake is testable without agy: the wrapper reads the
+    # key at process start, agy's mcp_config.json only names this binary.
+    context7Wrapper
   ];
+
+  # A read-only store symlink, so a hand-edit fails loudly instead of drifting.
+  # agy only REWRITES this file when you mutate it through the CLI — `agy mcp
+  # add` / `agy mcp disable` — which therefore replaces the link with a regular
+  # file and is unsupported here: to add a server, edit this module and switch.
+  # Recovery after an accidental CLI mutation: delete the plain file, run
+  # home-manager switch (doc/agy.md, "Ownership").
+  #
+  # The path is ~/.gemini/config/, NOT ~/.config: agy keeps its global config
+  # under $HOME/.gemini, which is why this is home.file and not xdg.configFile.
+  home.file.".gemini/config/mcp_config.json".source = mcpConfig;
 }
