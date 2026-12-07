@@ -6,6 +6,7 @@
   # nixos-unstable nixpkgs; the guard rule for referencing it is in flake.nix
   # (specialArgs).
   unstablePkgs,
+  pkgs,
   # Same specialArgs; names the account in the linger setting below.
   user,
   ...
@@ -101,9 +102,15 @@
   # gate in features/niri/home.nix, and home-manager.useGlobalPkgs makes both
   # consumers share one `pkgs` (doc/niri-session.md, "Where Noctalia comes
   # from").
+  #
+  # `noctalia-greeter` rides the same overlay for the same reason: the greeter
+  # command, greeter.nix, and the package list would otherwise pick different
+  # versions (the channel holds 1.3.1, which clears the declarative wallpaper
+  # under builtin schemes — greeter.nix states what 1.6.0 changed).
   nixpkgs.overlays = [
     (_: _: {
       noctalia = unstablePkgs.noctalia;
+      noctalia-greeter = unstablePkgs.noctalia-greeter;
     })
   ];
 
@@ -191,12 +198,13 @@
   # that does and does not cost.
   local.docker.enable = true;
 
-  # Vial's udev rule — the package itself rides the niri feature's
-  # systemPackages. The package's own rule is MODE=0666 on EVERY hidraw
+  # Vial — GUI for configuring QMK/VIA keyboards in real time — and its udev
+  # rule, together: neither is a session component, and the rule matches THIS
+  # box's keyboard serial. The package's own rule is MODE=0666 on EVERY hidraw
   # device, so it is not installed; this is that rule narrowed to Vial
   # controllers by the serial their firmware reports, with an ACL for the
-  # active session instead of world-write. The serial is this box's keyboard,
-  # so the rule stays with the host.
+  # active session instead of world-write.
+  environment.systemPackages = [ pkgs.vial ];
   services.udev.extraRules = ''KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{serial}=="*vial:f64c2b3c*", MODE="0660", TAG+="uaccess"'';
 
   # Set once at install; never bump (doc/workflow.md).

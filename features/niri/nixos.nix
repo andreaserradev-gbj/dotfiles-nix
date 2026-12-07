@@ -79,21 +79,27 @@
   #                        nixpkgs module passes enableXWayland = false, so
   #                        without it every X11 app is unavailable and niri
   #                        logs "error spawning xwayland-satellite".
+  #   nautilus/gvfs/loupe/celluloid — Files plus the Trash/mount backend no file
+  #                        manager has built in, and the double-click viewers the
+  #                        MIME defaults in features/niri/mime.nix target
+  #                        (org.gnome.Loupe.desktop,
+  #                        io.github.celluloid_player.Celluloid.desktop).
   environment.systemPackages = [
-    # Vial — GUI for configuring QMK/VIA keyboards in real time. Not a session
-    # component: it rides this list because it shared the host's list, and its
-    # udev ACL rule stays with the host — the serial it matches is that box's
-    # keyboard. The package's own rule is MODE=0666 on EVERY hidraw device, so
-    # it is not installed; the host's rule is that narrowed to Vial controllers.
-    pkgs.vial
-
     # The niri session's shell and its X11 bridge, for the reasons given
     # above.
     pkgs.noctalia
-    # TRIAL (uncommitted): greeter packages on PATH for the greeter user and
-    # the polkit action under /share/polkit-1 (pkexec appearance sync).
+    # The greeter's package: it is started as the `greeter` user, which needs
+    # both the binary and the polkit action under /share/polkit-1 (the pkexec
+    # appearance sync).
     pkgs.noctalia-greeter
     pkgs.xwayland-satellite
+
+    # Files and viewers. hplaptop gets nautilus/gvfs/loupe from GNOME itself, so
+    # these are the niri session's own; celluloid has no GNOME owner.
+    pkgs.nautilus
+    pkgs.gvfs
+    pkgs.loupe
+    pkgs.celluloid
 
     # Region picker for screen-toolkit's region recording and its
     # Annotate Window click waiter.
@@ -108,7 +114,6 @@
     # omitted; pulseaudio is here only for pactl.
     pkgs.hyprpicker
     pkgs.tesseract
-    pkgs.imagemagick
     pkgs.zbar
     pkgs.bc
     pkgs.wl-screenrec
@@ -119,4 +124,13 @@
     pkgs.satty
     pkgs.libnotify
   ];
+
+  # GIO clients learn trash://, mtp://, sftp:// … through gvfs's GIO modules;
+  # GNOME exported them via GIO_EXTRA_MODULES, so this session must too — dconf
+  # starts the variable with its own dir and the lists merge. Next login.
+  #
+  # imagemagick is NOT repeated here: features/desktop/nixos.nix installs it
+  # for PDF work on every desktop host, and a session host always has that seam
+  # on, so both lists would name the same store path.
+  environment.sessionVariables.GIO_EXTRA_MODULES = [ "${pkgs.gvfs}/lib/gio/modules" ];
 }
