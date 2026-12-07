@@ -126,6 +126,18 @@ is installed read-only, so edit it there, never in place.
   secret value into a repo file, a Nix file, or a shell command; the repo holds
   age-encrypted ciphertext (`secrets/andrea/secrets.yaml`) only. Read secrets at
   their point of use, e.g. `cat /run/secrets/<NAME>`.
+- Never run Google's Antigravity tools (`agy`, the Antigravity app/IDE) yourself
+  — not even `agy --version` or `agy mcp list`. Only the user runs them. The AI
+  Pro subscription is bound to their Google account, and Google's terms prohibit
+  reusing its entitlements outside the official runtime or repurposing the
+  harness, so an agent-initiated invocation risks losing the account. Verify
+  statically (`nix eval`; `nix build` then `file`/`patchelf` on the store path;
+  read the config files); where a check genuinely needs the binary, leave it
+  as a human gate and ask the user to report the output.
+- Never place an Antigravity token or `agy` login where another tool can read
+  it, and never enable omp's `antigravity-cli` provider: that provider *is* the
+  subscription (it spawns `agy acp`), unlike `google`, which is an API key with
+  its own billing.
 
 ## Git & PRs
 

@@ -42,6 +42,7 @@ in
     ./modules/home/maintenance.nix
     ./modules/home/omp.nix
     ./modules/home/npm.nix
+    ./modules/home/agy.nix
   ];
 
   # Set once at install; never bump (doc/workflow.md).
