@@ -10,9 +10,11 @@ orchestrates them, wraps them, or feeds them to another agent
 and hplaptop has no dev tooling, so neither ever sees a subscription-bound
 binary.
 
-**Status: installed on geekom, `antigravity-cli` 1.5.21 + `antigravity-ide`
-2.9.0.** Packaging lives in [modules/home/agy.nix](../modules/home/agy.nix);
-the MCP servers and skills are added by the next phase.
+**Status: installed and configured on geekom (`antigravity-cli` 1.5.21,
+`antigravity-ide` 2.9.0, `nixos` + `context7` MCP servers connected, 36 skills
+read natively from `~/.agents/skills`).** Packaging and MCP config live in
+[modules/home/agy.nix](../modules/home/agy.nix) and
+[modules/home/agy-context7.nix](../modules/home/agy-context7.nix).
 
 ## Policy
 

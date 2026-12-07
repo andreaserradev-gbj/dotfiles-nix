@@ -127,11 +127,11 @@ $ PI_CONFIG_FILES=~/.omp/agent/no-subscription.yml (same command)
 Provider "antigravity-cli" is disabled. …                              # door shut
 ```
 
-Note what saved it: layer one still covered that case, because this project's
-list named `zai`, not `antigravity-cli`. Only a project that named
-`antigravity-cli` in its own list would have opened the door for real. Both
-declarations now come from one `overlayPath` binding in
-[omp.nix](../modules/home/omp.nix), so they cannot disagree.
+Because `disabledProviders` replaces per layer, the project's `[zai]` list wiped
+layer one (`[antigravity-cli]`) and opened the door whenever the overlay was
+absent. Declaring both session-variable layers from one `overlayPath` binding in
+[omp.nix](../modules/home/omp.nix) closes that gap so shells and manager-started
+services cannot disagree.
 
 **A new session variable needs a new login.** `hm-session-vars.sh` guards itself
 with `__HM_SESS_VARS_SOURCED` and *returns early* on the second source — and that
