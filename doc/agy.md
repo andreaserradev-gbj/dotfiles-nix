@@ -74,6 +74,7 @@ this repo configures for `agy` sits inside it.
 | `~/.gemini/antigravity-cli/settings.json` | `agy` | never Nix-owned: `agy` rewrites and `0600`s it at startup |
 | `~/.gemini/config/hooks.json` | nobody yet | herdr's integration installer would own it; no herdr integration is installed |
 | `context7-mcp-wrapped` (MCP server) | Nix | [agy-context7.nix](../modules/home/agy-context7.nix), `callPackage`d from `agy.nix`; reads `/run/secrets/CONTEXT7_API_KEY` at start, so the token is never in a config file |
+| `agy-statusline` | Nix | packaged in [agy.nix](../modules/home/agy.nix) from verbatim [config/agy/statusline.py](../config/agy/statusline.py), gated on `dev && desktop` |
 | `~/.gemini/config/agents/` | you | optional custom agents |
 | `~/.gemini/bin` (IDE's own agy) | `agy` | nixpkgs patches nothing in the IDE's bundled `extensions/agy`, which downloads its own CLI there at runtime; there is no config key to redirect it. Accepted, not fixed. |
 
@@ -112,6 +113,28 @@ The 36 installed skills cost ~2.7k tokens of Antigravity's 20,000-token
 customization budget (shared with custom agents, workflows and MCP tool
 schemas) — none will be evicted. Re-measure if the library grows a lot:
 Antigravity evicts the largest descriptions first.
+
+## Status line
+
+`agy-statusline` renders a compact single line from `agy`'s `statusLine` JSON
+payload (active Orchestrator/single model, context remaining, and quota). Because
+`~/.gemini/antigravity-cli/settings.json` stays `agy`-owned, wire it in manually
+after switching:
+
+```json
+{
+  "statusLine": {
+    "type": "command",
+    "command": "agy-statusline",
+    "enabled": true,
+    "padding": 0,
+    "stack_with_default": true
+  }
+}
+```
+
+Set `AGY_STATUSLINE_DUMP=/tmp/agy-status.json` in `command` temporarily if `agy`
+changes payload field names and you want to capture one live tick.
 
 ## See also
 

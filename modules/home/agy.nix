@@ -37,6 +37,20 @@ let
 
   context7Wrapper = pkgs.callPackage ./agy-context7.nix { };
 
+  # Packaged from the verbatim script under config/agy/ with build-time syntax
+  # checking and a direct python3 shebang (no shell wrapper on each refresh).
+  statusline =
+    pkgs.runCommand "agy-statusline"
+      {
+        nativeBuildInputs = [ pkgs.python3 ];
+      }
+      ''
+        PYTHONPYCACHEPREFIX="$TMPDIR" python3 -m py_compile ${../../config/agy/statusline.py}
+        install -Dm755 ${../../config/agy/statusline.py} "$out/bin/agy-statusline"
+        substituteInPlace "$out/bin/agy-statusline" \
+          --replace-fail '#!/usr/bin/env python3' '#!${pkgs.python3}/bin/python3'
+      '';
+
   # GENERATED, not a repo asset, and that is the one exception to the
   # verbatim-asset rule: both entries are store paths the module computes, so a
   # checked-in copy would be a second thing to keep in sync (and would drift on
@@ -73,6 +87,7 @@ lib.mkIf (osConfig.local.dev.enable && osConfig.local.desktop.enable) {
     # module) so the handshake is testable without agy: the wrapper reads the
     # key at process start, agy's mcp_config.json only names this binary.
     context7Wrapper
+    statusline
   ];
 
   # A read-only store symlink, so a hand-edit fails loudly instead of drifting.
