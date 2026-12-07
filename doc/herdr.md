@@ -88,9 +88,8 @@ is npx-installed, so the function resolves it at call time), and
 `prefix+shift+n` opens neovim on the pane's directory (`nv .`); both go through
 an interactive zsh because neither target is a plain binary (the dashboard is a
 shell function, and `nv` is an alias). `prefix+f` ("open the directory") is
-deliberately **not** bound — it is a Finder binding on macOS, geekom ships
-`xdg-open`/`nautilus` but the cage VM ships neither, and this one asset serves
-both hosts.
+deliberately **not** bound: it is a Finder binding on macOS, never ported to
+this config.
 
 **Shadowing trap.** `prefix+shift+n` is herdr's own default for
 `new_workspace`, and a `[[keys.command]]` on a default's chord wins

@@ -72,7 +72,6 @@ variable is simply empty and context7 degrades to its anonymous
 | host        | can decrypt `secrets/andrea/` | declares/mounts secrets | why                                        |
 | ----------- | ----------------------------- | ----------------------- | ------------------------------------------ |
 | geekom      | yes (own host key)            | yes (dev gate on)       | Andrea's machine                            |
-| nixos (VM)  | **no** — not a recipient (see the reinstall note) | yes, once installed | dormant; re-add its key after a reinstall |
 | **hplaptop**| **no** — host key is not a recipient | **no** — dev gate off | Elisa's machine; non-technical user       |
 
 The boundary is enforced at **two independent layers**:
@@ -89,17 +88,6 @@ The boundary is enforced at **two independent layers**:
 A future namespace for another person (e.g. `secrets/elisa/`) would get its
 own `path_regex` + `key_groups` entry and use exactly this same two-layer
 pattern. It is deliberately not created until a real need exists.
-
-> **The dormant VM is not a recipient.** `.sops.yaml` lists no `nixos` key, so
-> the VM cannot read `secrets/andrea/` until it is added back — and a recreated
-> VM generates a fresh host key, so that step is required, not optional:
->
-> ```sh
-> ssh-to-age < /etc/ssh/ssh_host_ed25519_key.pub   # on the new VM: get its host pubkey
-> # → paste the new age1… into the keys: list in .sops.yaml
-> sops updatekeys secrets/andrea/secrets.yaml      # re-wrap the data key to all recipients
-> git add .sops.yaml secrets/andrea/secrets.yaml && git commit
-> ```
 
 ## Workflow: adding, editing, rotating
 
@@ -141,7 +129,8 @@ Rules that have bitten once already:
 - **Rotating a credential**: edit the value via `sops`, commit — a new data
   key is generated on every save, so rewrapping to all recipients happens
   automatically. Recipient *changes* (a new or rotated host key) additionally
-  need `sops updatekeys`, per the note above.
+  need `sops updatekeys`: add the key to `.sops.yaml` first, then re-wrap
+  (`ssh-to-age < /etc/ssh/ssh_host_ed25519_key.pub` reads the new host key).
 - **`key_groups` without shamir** — a `key_groups` list must hold exactly ONE
   `- age:` item. A second one makes sops treat them as groups and split the data
   key with shamir, so each machine holds only a share and no single one can

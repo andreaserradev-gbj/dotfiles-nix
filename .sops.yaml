@@ -16,9 +16,6 @@ keys:
   - &andrea age10p2fkelpq7fdftas46spr9kduzz3qnjsc2fvlvqt3f3l0q4gc9fq74d7w4
   # geekom host key (ssh-to-age of /etc/ssh/ssh_host_ed25519_key.pub)
   - &geekom age137fqs8tl3uddh26gpa3rtdnxv5v059cnkzp2tmh4e22674k03yaqc8h2m9
-  # nixos VM host key: DELIBERATELY ABSENT. The VM is dormant (README's host
-  # list), so no machine holds that key, and a reinstall generates a fresh
-  # one — doc/secrets.md covers adding the new key to this list.
 
 creation_rules:
   # Andrea's secrets: encrypted to Andrea's personal key and geekom's.

@@ -85,11 +85,11 @@
   # system bus confirmed by services.dbus.packages.
   services.accounts-daemon.enable = true;
 
-  # The greeter is the UNSTABLE package, not the channel's 1.3.1: 1.3.1 only
-  # applies [appearance.wallpaper] under the Synced scheme with a complete
-  # 16-key palette, and clears it for builtin schemes — 1.6.0 dropped both
-  # restrictions (upstream docs: wallpaper works with builtins like
-  # Catppuccin). Keyboard: the session reads its layout from systemd-localed
+  # The greeter must be the UNSTABLE package: the channel's build applies
+  # [appearance.wallpaper] only under a fully-populated Synced scheme and
+  # discards it for builtin schemes like Catppuccin.
+  #
+  # Keyboard: the session reads its layout from systemd-localed
   # (features/desktop/nixos.nix sets it from `user.keyboardLayout`, defaulting
   # to "us"); this compositor reads ITS OWN keymap from greeter.toml, so the
   # layout below is the same value or the password keys differ between the

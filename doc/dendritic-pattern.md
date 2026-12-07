@@ -91,7 +91,7 @@ is easy to misread.
 A host that cannot see an option cannot set it to `false`. So every seam
 module stays in `commonModules` — including the ones only one host switches
 on — because that is where the option is defined. `features/gaming/nixos.nix`
-is imported by `hplaptop` and the VM even though neither enables it.
+is imported by `hplaptop` even though she does not enable it.
 
 The cross-class case is the same fact seen from the other side. A Home Manager
 module reads the NixOS option through `osConfig`, which the

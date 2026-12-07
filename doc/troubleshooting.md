@@ -14,9 +14,6 @@
   sizes on same-length edits, so it can serve stale bytecode. A Home Manager
   activation hook clears `~/.cache/nvim/luac` on every switch; the manual
   escape hatch is the same `rm -rf`.
-- **Never force-stop the VM from the macOS host.** There's no reliable ACPI
-  shutdown for NixOS-in-UTM-aarch64 — `poweroff` from _inside_ the guest, or you
-  risk filesystem corruption.
 - **`nix flake check` does not check `nixosConfigurations`.** Use
   `./scripts/check-hosts.sh` ([doc/workflow.md](workflow.md)).
 - **geekom: the Razer Basilisk V3 intermittently fails USB enumeration at

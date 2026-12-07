@@ -103,10 +103,9 @@
   # consumers share one `pkgs` (doc/niri-session.md, "Where Noctalia comes
   # from").
   #
-  # `noctalia-greeter` rides the same overlay for the same reason: the greeter
-  # command, greeter.nix, and the package list would otherwise pick different
-  # versions (the channel holds 1.3.1, which clears the declarative wallpaper
-  # under builtin schemes — greeter.nix states what 1.6.0 changed).
+  # `noctalia-greeter` rides the same overlay so the greeter command, greeter.nix
+  # and the package list share one version; greeter.nix says why the channel's
+  # build is unusable.
   nixpkgs.overlays = [
     (_: _: {
       noctalia = unstablePkgs.noctalia;

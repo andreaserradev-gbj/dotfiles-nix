@@ -110,8 +110,8 @@ lib.mkIf osConfig.local.dev.enable {
   # persist: omp needs this file writable for its flock sidecar and atomic
   # rewrite. `$DRY_RUN_CMD` keeps `home-manager build` honest.
   #
-  # 600, not 644: omp writes this file 600 (it was 600 on every dev host before
-  # this change), and the file names the model roster and provider denials.
+  # 600, not 644: omp writes this file mode 600, and this one names the model
+  # roster and provider denials.
   home.activation.ompConfig = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
     $DRY_RUN_CMD mkdir -p "$HOME/.omp/agent"
     $DRY_RUN_CMD install -m 600 ${configFile} "$HOME/.omp/agent/config.yml"
@@ -155,13 +155,13 @@ lib.mkIf osConfig.local.dev.enable {
   };
 
   # BOTH layers of the environment, because they reach different processes and
-  # NEITHER covers the other (measured 2026-12-07):
+  # NEITHER covers the other:
   #
   #   systemd.user.sessionVariables -> ~/.config/environment.d/ -> the user
   #     MANAGER. That is what herdr's unit and its panes inherit. It never
-  #     reaches an interactive shell, so `omp` run from a terminal got no
-  #     overlay — measured: the manager had PI_CONFIG_FILES while both
-  #     `bash -lc` and `zsh -ic` showed it unset.
+  #     reaches an interactive shell, so `omp` run from a terminal sees no
+  #     overlay: the manager has PI_CONFIG_FILES while `bash -lc` and `zsh -ic`
+  #     both show it unset.
   #   home.sessionVariables -> hm-session-vars.sh -> login and interactive
   #     shells (.zshenv sources it), but NOT a service the manager starts.
   #

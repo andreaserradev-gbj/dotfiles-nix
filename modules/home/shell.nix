@@ -277,10 +277,9 @@ lib.mkIf osConfig.local.dev.enable {
       bindkey '^[[1;3D' backward-word
       bindkey '^[[1;3C' forward-word
 
-      # No `--header-label`: it described the file-type header of a `file
-      # --brief {}` focus bind, and that bind is wrong for the history and
-      # directory pickers, where the entry is not a path. The result label
-      # counts matches, which needs no per-entry command.
+      # The result label counts matches; a per-entry `--header-label` would
+      # need a `file --brief {}` bind that is wrong for the history and
+      # directory pickers, where the entry is not a path.
       export FZF_DEFAULT_OPTS="
           --style full
           --border --padding 1,2

@@ -65,8 +65,8 @@ pins_file="modules/home/tool-pins.json"
 
 # One scratch directory for every temp file this run makes, removed on ANY exit
 # path — a fail inside a loop leaves no pins file, no half-fetched asset and no
-# dependency tree behind. `mktemp -p "$tmpdir"` is how the helpers below place
-# theirs; nothing else may call bare `mktemp`.
+# dependency tree behind. The helpers below use the BSD+GNU `mktemp <template>`
+# form; nothing else may call bare `mktemp`.
 tmpdir="$(mktemp -d)"
 trap 'rm -rf "$tmpdir"' EXIT
 
@@ -127,7 +127,7 @@ fetch_vendored_assets() {
   local -n ups="$1_asset_up" guards="$1_asset_guard"
   local tool="$1" tag="$2" i tmp
   for i in "${!ups[@]}"; do
-    tmp="$(mktemp -p "$tmpdir")"
+    tmp="$(mktemp "$tmpdir/nfb.XXXXXX")"
     wget -qO "$tmp" "https://raw.githubusercontent.com/${slug[$tool]}/${tag}/${ups[$i]}" ||
       fail "$tool: cannot fetch ${ups[$i]} at ${tag} — nothing written"
     grep -qE -- "${guards[$i]}" "$tmp" ||
@@ -256,7 +256,7 @@ manifest_bump() {
     fi
   fi
 
-  tmp_pins="$(mktemp -p "$tmpdir")"
+  tmp_pins="$(mktemp "$tmpdir/nfb.XXXXXX")"
   if [ "$tool" = herdr-app ]; then
     jq --indent 2 \
       --arg v "$new" --arg x "$sri" --arg m "$core_min" \
@@ -358,7 +358,7 @@ for tool in "${tools[@]}"; do
   fi
 
   # ---- write the pin table, then the assets ----
-  tmp_pins="$(mktemp -p "$tmpdir")"
+  tmp_pins="$(mktemp "$tmpdir/nfb.XXXXXX")"
   jq --indent 2 \
     --arg t "$tool" --arg v "$new" --arg x "$h" \
     '.[$t].version = $v | .[$t]["x86_64-linux"] = $x' \
