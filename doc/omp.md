@@ -83,6 +83,84 @@ guarded [shell.nix](../modules/home/shell.nix) export feeds the environment,
 and the empty-var fallback yields context7's anonymous mode instead of a
 broken request.
 
+## The subscription door
+
+omp can reach Google by three provider ids, and only one of them spends the flat
+Google AI Pro plan:
+
+| provider id | credential | is it the subscription? |
+|---|---|---|
+| `antigravity-cli` | spawns `agy acp` on the Google sign-in | **yes — the only one** |
+| `google` | `GEMINI_API_KEY` (AI Studio) | no, separate billing |
+| `google-vertex` | GCP ADC | no, separate billing |
+
+[omp.nix](../modules/home/omp.nix) therefore declares `disabledProviders =
+[ "antigravity-cli" ]` and *nothing else*. The two legacy ids
+(`google-gemini-cli`, `google-antigravity`) are retired in this build, so listing
+them buys nothing; `google` and `google-vertex` stay available and unconfigured.
+
+**One list, two config layers, two environment layers.** `disabledProviders` is
+an array, so it *replaces* per layer rather than merging: a project
+`.omp/config.yml` declaring its own list wipes the global entries. So the same
+list is also written to `~/.omp/agent/no-subscription.yml` and exported as
+`PI_CONFIG_FILES`; an overlay loads *after* the project layer and re-asserts.
+Measured: a project whose config set `disabledProviders: []` still lost `zai` to
+the overlay, and an explicit `--model zai/…` then failed with
+`Provider "zai" is disabled`. (Tested with `zai` on purpose — probing
+`antigravity-cli` would risk omp spawning `agy acp` if the assumption were wrong.)
+
+The variable must reach the process wherever omp starts, and **no single layer
+does that** — measured 2026-12-07:
+
+| declaration | lands in | reaches |
+|---|---|---|
+| `systemd.user.sessionVariables` | `~/.config/environment.d/` | the user **manager**, hence herdr's unit and its panes — not an interactive shell |
+| `home.sessionVariables` | `hm-session-vars.sh` (sourced by `.zshenv`) | login and interactive shells — not a service the manager starts |
+
+Declaring only the first left `PI_CONFIG_FILES` unset in both `bash -lc` and
+`zsh -ic`, and a plain `omp` in a terminal fell back to the global config alone:
+
+```console
+$ (cd /tmp/door && omp -p hi --model antigravity-cli/gemini-4-carbon)   # project: disabledProviders: [zai]
+Working...                                                             # door OPEN — no overlay
+$ PI_CONFIG_FILES=~/.omp/agent/no-subscription.yml (same command)
+Provider "antigravity-cli" is disabled. …                              # door shut
+```
+
+Because `disabledProviders` replaces per layer, the project's `[zai]` list wiped
+layer one (`[antigravity-cli]`) and opened the door whenever the overlay was
+absent. Declaring both session-variable layers from one `overlayPath` binding in
+[omp.nix](../modules/home/omp.nix) closes that gap so shells and manager-started
+services cannot disagree.
+
+**A new session variable needs a new login.** `hm-session-vars.sh` guards itself
+with `__HM_SESS_VARS_SOURCED` and *returns early* on the second source — and that
+flag leaks out of the login session into niri and the systemd user manager
+(measured: both carry `__HM_SESS_VARS_SOURCED=1` before the variable existed). So
+after a switch that ADDS a variable, `exec zsh` and a fresh terminal both inherit
+the flag, skip the file, and show it unset; `systemctl --user import-environment`
+does not help either. Log out and back in (or reboot) once. This affects every
+Home Manager session variable, not just this one — `CONTEXT7_API_KEY` escaped it
+only because [shell.nix](../modules/home/shell.nix) exports that one
+unconditionally in `initContent`.
+
+**`enabledModels` is not a gate.** It is a Ctrl+P cycling list. A
+`[zai/*, ollama/*]` value still offered every Google model and still made a live
+Google call. Only `disabledProviders` closes the door, and disabled providers are
+excluded from `getAvailable()` — so they cannot be reached as a role default, a
+retry fallback, or the cheapest-vision fallback (that last one is automatic and
+unannounced).
+
+**What this does not buy.** `omp --config x.yml` still beats the overlay.
+Unsetting `PI_CONFIG_FILES` re-opens the door, and deleting the file is a hard
+error for every omp launch, so that path fails loudly rather than silently. The
+durable guarantee is upstream of all of it: **omp never holds an Antigravity
+credential** — no `agy` login, no token for that provider in `agent.db`. The
+denylist is the second line of defence, not the first.
+
+To add a provider back, edit `deniedProviders` in the module and switch — the
+overlay is generated from the same `let` value, so the two layers cannot drift.
+
 ## herdr integration
 
 The omp extension is vendored byte-for-byte from herdr's

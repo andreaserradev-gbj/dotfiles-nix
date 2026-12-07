@@ -130,6 +130,7 @@ bootstrap.sh           one-command install of any host, from a live ISO
 | [doc/omp.md](doc/omp.md)                           | omp / oh-my-pi (coding agent): Nix-owned vs stateful, MCP servers, per-host API key |
 | [doc/ovis.md](doc/ovis.md)                         | ovis (herdr's web and phone client): what Nix owns, the no-credential env rule, the unstable-bun floor |
 | [doc/herdr-app.md](doc/herdr-app.md)               | herdr-app (desktop client on herdr-core): ownership, the write-through `settings.json`, keymap, inert self-updater, manifest bumps |
+| [doc/agy.md](doc/agy.md)                           | agy (Google Antigravity CLI + IDE): terms-based policy, no agent executes it, Nix vs npx ownership, unfree private set, costs |
 | [doc/dendritic-pattern.md](doc/dendritic-pattern.md) | The dendritic pattern: features and `local.*` seams, the feature registry, and why the import ORDER moves `drvPath`s |
 | [doc/remote-access.md](doc/remote-access.md)       | Reaching geekom over SSH: the LAN and tailnet layers, the one-time join, key scopes, why not Tailscale SSH, the phone recipe |
 | [doc/troubleshooting.md](doc/troubleshooting.md)   | Gotchas that are not tied to one workflow |
