@@ -180,3 +180,11 @@ session.
   override and `config/niri/niri-session` should be deleted. Without the
   guard the override would silently keep shadowing a script that no longer
   needs fixing.
+- **`xwayland-satellite` carries the fractional-scale rounding patch.**
+  [features/niri/nixos.nix](../features/niri/nixos.nix) applies
+  [features/niri/xwayland-satellite-round-half-up.patch](../features/niri/xwayland-satellite-round-half-up.patch)
+  (`Supreeeme/xwayland-satellite#540`) so toplevels round halfway away from zero
+  per `wp_fractional_scale_v1` instead of truncating a device pixel short at
+  `scale 1.25`. Because it patches Rust source, `xwayland-satellite` builds
+  locally from source when nixpkgs bumps it; `patchPhase` fails loudly once
+  upstream ships the fix, which is the signal to drop the override and patch.
