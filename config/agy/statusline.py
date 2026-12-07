@@ -5,6 +5,7 @@ import json
 import os
 import re
 import sys
+import time
 from pathlib import Path
 
 RESET = "\033[0m"
@@ -16,6 +17,8 @@ RED = "\033[31m"
 SEP = f"{DIM} │ {RESET}"
 
 EFFORT_MAP = {"high": "H", "medium": "M", "low": "L", "minimal": "Min"}
+EXECUTOR_KEYWORDS = {"hydrogen", "flash", "lite", "fast", "mini", "haiku", "nano", "worker"}
+PLANNER_KEYWORDS = {"carbon", "argon", "neon", "pro", "opus", "sonnet", "thinking", "reason"}
 
 
 def color_pct(pct: float, green_min: float, yellow_min: float) -> str:
@@ -26,10 +29,32 @@ def color_pct(pct: float, green_min: float, yellow_min: float) -> str:
     return RED
 
 
+def is_orchestrator_wrapper(name: str) -> bool:
+    low = name.lower()
+    return "orchestrator" in low and "-worker" not in low
+
+
+def classify_orch_role(model: str, has_thinking: bool = False, step_type: str | None = None) -> str:
+    if step_type and "EXEC" in step_type.upper():
+        return "Exec"
+    toks = re.findall(r"[a-z0-9]+", model.lower())
+    is_exec = any(t in EXECUTOR_KEYWORDS for t in toks)
+    is_plan = any(t in PLANNER_KEYWORDS for t in toks)
+    if is_exec and not is_plan:
+        return "Exec"
+    if is_plan and not is_exec:
+        return "Plan"
+    if has_thinking:
+        return "Plan"
+    return "Orch"
+
+
 def shorten_model(name: str) -> str:
     s = name.strip()
     if not s:
         return s
+    s = re.sub(r"-agy$", "", s, flags=re.IGNORECASE)
+    s = re.sub(r"(^|-)(\d+)-(\d+)(?=-|$)", r"\1\2.\3", s)
     tokens = re.split(r"[\s\-()]+", s)
     tokens = [t for t in tokens if t]
     if not tokens:
@@ -59,27 +84,83 @@ def shorten_model(name: str) -> str:
     return f"{' '.join(tokens)}-{effort}" if effort else s
 
 
-def resolve_transcript_path(data: dict) -> Path | None:
-    tp = data.get("transcript_path")
-    if isinstance(tp, str) and tp.strip():
-        return Path(os.path.expanduser(tp.strip()))
-    conv_id = data.get("conversation_id") or data.get("session_id")
-    if isinstance(conv_id, str) and conv_id.strip():
-        return (
-            Path.home()
-            / ".gemini"
-            / "antigravity-cli"
-            / "brain"
-            / conv_id.strip()
-            / ".system_generated"
-            / "logs"
-            / "transcript.jsonl"
-        )
+def _num(val: object) -> float | None:
+    if isinstance(val, (int, float)) and not isinstance(val, bool):
+        return float(val)
     return None
 
 
+def resolve_transcript_candidates(data: dict, brain_root: Path | None = None) -> list[Path]:
+    candidates: list[Path] = []
+    seen: set[Path] = set()
+
+    def push(path: Path) -> None:
+        if path not in seen:
+            seen.add(path)
+            candidates.append(path)
+
+    tp = data.get("transcript_path") or data.get("transcriptPath")
+    if isinstance(tp, str) and tp.strip():
+        p = Path(os.path.expanduser(tp.strip()))
+        if p.name.lower() == "transcript_full.jsonl":
+            push(p.with_name("transcript.jsonl"))
+        push(p)
+
+    conv_id = (
+        data.get("conversation_id")
+        or data.get("session_id")
+        or data.get("conversationId")
+        or data.get("sessionId")
+    )
+    if isinstance(conv_id, str) and conv_id.strip():
+        cid = conv_id.strip()
+        for product in ("antigravity-cli", "antigravity", "antigravity-ide"):
+            push(Path.home() / ".gemini" / product / "brain" / cid / ".system_generated" / "logs" / "transcript.jsonl")
+
+    if any(c.is_file() for c in candidates):
+        return candidates
+
+    # When agy omits transcript_path/conversation_id from statusLine stdin, pick the
+    # newest brain transcript unless the context is brand-new and the file is stale.
+    cw = data.get("context_window") if isinstance(data.get("context_window"), dict) else {}
+    used_pct = _num(cw.get("used_percentage"))
+    rem_pct = _num(cw.get("remaining_percentage"))
+    tot_in = _num(cw.get("total_input_tokens"))
+    is_empty_session = (used_pct == 0) or (rem_pct == 100 and (tot_in is None or tot_in == 0))
+
+    if brain_root is not None:
+        root = brain_root
+    elif env_brain := os.environ.get("AGY_BRAIN_DIR"):
+        root = Path(os.path.expanduser(env_brain))
+    else:
+        root = Path.home() / ".gemini" / "antigravity-cli" / "brain"
+
+    if root.is_dir():
+        newest: tuple[float, Path] | None = None
+        try:
+            for entry in root.iterdir():
+                if not entry.is_dir():
+                    continue
+                t_path = entry / ".system_generated" / "logs" / "transcript.jsonl"
+                try:
+                    mtime = t_path.stat().st_mtime
+                except OSError:
+                    continue
+                if newest is None or mtime > newest[0]:
+                    newest = (mtime, t_path)
+        except OSError:
+            newest = None
+
+        if newest is not None:
+            mtime, t_path = newest
+            if not is_empty_session or (time.time() - mtime <= 15):
+                push(t_path)
+
+    return candidates
+
+
 def tail_last_model_turn(path: Path) -> tuple[str | None, str | None, bool]:
-    """Return (step_type, model_id, exited_plan) for the latest MODEL entry."""
+    """Return (step_type, model_id, has_thinking) for the latest non-wrapper MODEL entry."""
     if not path.is_file():
         return (None, None, False)
     size = path.stat().st_size
@@ -104,15 +185,17 @@ def tail_last_model_turn(path: Path) -> tuple[str | None, str | None, bool]:
                     continue
                 if not isinstance(obj, dict):
                     continue
+                if obj.get("source") != "MODEL" and obj.get("type") != "PLANNER_RESPONSE":
+                    continue
                 model_id = obj.get("model")
-                if obj.get("source") == "MODEL" and isinstance(model_id, str) and model_id:
-                    tcs = obj.get("tool_calls") or []
-                    exited = any(
-                        isinstance(tc, dict) and tc.get("name") == "exit_plan_mode"
-                        for tc in tcs
-                    )
-                    step_type = obj.get("type")
-                    return (step_type if isinstance(step_type, str) else None, model_id, exited)
+                if not isinstance(model_id, str) or not model_id.strip():
+                    continue
+                if is_orchestrator_wrapper(model_id):
+                    continue
+                thinking = obj.get("thinking")
+                has_thinking = bool(isinstance(thinking, str) and thinking.strip())
+                step_type = obj.get("type")
+                return (step_type if isinstance(step_type, str) else None, model_id.strip(), has_thinking)
             if read_len >= size:
                 break
     return (None, None, False)
@@ -122,10 +205,11 @@ def format_model(data: dict) -> str | None:
     raw_model = data.get("model")
     model_name = ""
     model_id = ""
-    if isinstance(raw_model, dict):
-        model_name = str(raw_model.get("display_name") or "")
-        model_id = str(raw_model.get("id") or "")
-        effort = str(raw_model.get("effort") or "")
+    raw_dict = raw_model if isinstance(raw_model, dict) else {}
+    if raw_dict:
+        model_name = str(raw_dict.get("display_name") or "")
+        model_id = str(raw_dict.get("id") or "")
+        effort = str(raw_dict.get("effort") or "")
         if effort and effort.lower() not in f"{model_name} {model_id}".lower():
             model_name = f"{model_name or model_id} ({effort})"
     elif isinstance(raw_model, str):
@@ -133,45 +217,55 @@ def format_model(data: dict) -> str | None:
         model_id = raw_model
 
     orch = data.get("orchestrator") if isinstance(data.get("orchestrator"), dict) else {}
-    explicit_active = data.get("active_model") or orch.get("active_model") or orch.get("model")
     explicit_role = str(orch.get("role") or orch.get("phase") or "").lower()
+    explicit_active = ""
+    for cand in (
+        raw_dict.get("active_model"),
+        raw_dict.get("routed_model"),
+        raw_dict.get("actual_model"),
+        raw_dict.get("sub_model"),
+        data.get("active_model"),
+        data.get("routed_model"),
+        data.get("routing_model"),
+        orch.get("active_model"),
+        orch.get("model"),
+    ):
+        if isinstance(cand, str) and cand.strip() and not is_orchestrator_wrapper(cand):
+            explicit_active = cand.strip()
+            break
 
-    tx_path = resolve_transcript_path(data)
-    step_type, tx_model, exited_plan = tail_last_model_turn(tx_path) if tx_path else (None, None, False)
+    step_type: str | None = None
+    tx_model: str | None = None
+    has_thinking = False
+    for tx_path in resolve_transcript_candidates(data):
+        step_type, tx_model, has_thinking = tail_last_model_turn(tx_path)
+        if tx_model:
+            break
 
     is_orch = bool(
         orch
         or explicit_active
-        or "orchestrator" in f"{model_name} {model_id}".lower()
+        or is_orchestrator_wrapper(f"{model_name} {model_id}")
         or (tx_model and model_id and shorten_model(tx_model).lower() != shorten_model(model_id).lower())
     )
 
     if explicit_active:
-        role = "Exec" if "exec" in explicit_role else "Plan" if "plan" in explicit_role else "Orch"
-        return f"{CYAN}{role}: {shorten_model(str(explicit_active))}{RESET}"
+        if "exec" in explicit_role:
+            role = "Exec"
+        elif "plan" in explicit_role:
+            role = "Plan"
+        else:
+            role = classify_orch_role(explicit_active)
+        return f"{CYAN}{role}: {shorten_model(explicit_active)}{RESET}"
 
     if is_orch:
         if tx_model:
-            upper_type = (step_type or "").upper()
-            if "EXEC" in upper_type or (
-                exited_plan and data.get("agent_state") in ("working", "busy", "tool_use")
-            ):
-                role = "Exec"
-            elif "PLAN" in upper_type:
-                role = "Plan"
-            else:
-                role = "Orch"
+            role = classify_orch_role(tx_model, has_thinking=has_thinking, step_type=step_type)
             return f"{CYAN}{role}: {shorten_model(tx_model)}{RESET}"
         return f"{DIM}Orch: pending{RESET}"
 
     label = model_name or model_id
     return f"{CYAN}{shorten_model(label)}{RESET}" if label else None
-
-
-def _num(val: object) -> float | None:
-    if isinstance(val, (int, float)) and not isinstance(val, bool):
-        return float(val)
-    return None
 
 
 def format_context(data: dict) -> str | None:
@@ -232,10 +326,11 @@ def format_quota(data: dict) -> str | None:
     if not isinstance(quota, dict) or not quota:
         return None
 
+    rank_map = {"5h": 0, "7d": 1, "3p-5h": 2, "3p-7d": 3}
+
     def sort_key(item: tuple[str, object]) -> tuple[int, str]:
         label = short_bucket(item[0])
-        rank = 0 if label.endswith("5h") else 1 if label.endswith("7d") else 2
-        return (rank, label)
+        return (rank_map.get(label, 4), label)
 
     parts = []
     for bucket, info in sorted(quota.items(), key=sort_key):
@@ -247,9 +342,12 @@ def format_quota(data: dict) -> str | None:
             continue
         rem = max(0.0, min(100.0, rem))
         pct = round(rem)
+        label = short_bucket(bucket)
+        if label.startswith("3p-") and pct >= 100:
+            continue
         reset_s = _num(info.get("reset_in_seconds"))
         suffix = f" ({format_duration(reset_s)})" if pct < 100 and reset_s and reset_s > 0 else ""
-        parts.append(f"{color_pct(rem, 50, 20)}{short_bucket(bucket)} {pct}%{suffix}{RESET}")
+        parts.append(f"{color_pct(rem, 50, 20)}{label} {pct}%{suffix}{RESET}")
 
     return f"{DIM} · {RESET}".join(parts) if parts else None
 
