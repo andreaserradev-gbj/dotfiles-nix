@@ -22,21 +22,6 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    # Not in nixpkgs, so the package comes from upstream's flake, TAG-PINNED —
-    # an unpinned github: input moves on every `nfu`. This `?ref=` must stay a
-    # literal (Nix's flake parser), so `nfb` (scripts/nfb.sh) rewrites it
-    # together with the version and hashes in tool-pins.json.
-    #
-    # `nixpkgs` follows our unstable (the tree omp's own lock is cut against);
-    # `nixpkgs-darwin-x64` follows stable instead, because that input only
-    # matters for x86_64-darwin, which no host here is — following it raw would
-    # add a third nixpkgs tree for zero benefit. What this repo installs is the
-    # prebuilt release from tool-pins.json, not the from-source build (doc/omp.md).
-    omp = {
-      url = "github:can1357/oh-my-pi?ref=v19.4.7";
-      inputs.nixpkgs.follows = "nixpkgs-unstable";
-      inputs.nixpkgs-darwin-x64.follows = "nixpkgs";
-    };
   };
 
   outputs =
@@ -45,7 +30,6 @@
       nixpkgs-unstable,
       home-manager,
       sops-nix,
-      omp,
       ...
     }:
     let
@@ -109,11 +93,6 @@
             home-manager.backupFileExtension = "backup";
             home-manager.extraSpecialArgs = {
               inherit user;
-              # The flake INPUT, not the package: modules/home/omp.nix imports
-              # omp's homeManagerModules.default, whose programs.omp.package
-              # already defaults to self.packages.<system>.default — threading
-              # the package too would be a second path to the same drv.
-              inherit omp;
               # The unstable tree, for modules/home/agy.nix's packages. Home
               # Manager is a second module system with its own args: this binding
               # is what makes the escape hatch reachable from a HM module at all.

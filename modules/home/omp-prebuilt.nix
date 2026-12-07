@@ -20,10 +20,9 @@
 # libstdc++/libgcc NEEDEDs that stock NixOS does not ship.
 #
 # Trust trade-off: the hash pins the exact bytes (fixed-output derivation), but
-# nobody re-derives them; the from-source fallback is one attribute away
-# (omp.nix). `nfb` (scripts/nfb.sh) bumps version + hashes in tool-pins.json and
-# re-locks the matching flake input, so pin and module cannot disagree. Full
-# trade-offs: doc/omp.md.
+# nobody re-derives them. There is no flake input to fall back to: `nfb`
+# (scripts/nfb.sh) bumps version + hash in tool-pins.json in one step, so pin and
+# module cannot disagree. Full trade-offs: doc/omp.md.
 let
   pins = (builtins.fromJSON (builtins.readFile ./tool-pins.json)).omp;
   version = pins.version;

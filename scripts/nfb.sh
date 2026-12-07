@@ -1,15 +1,11 @@
 #!/usr/bin/env bash
 # nfb.sh — bump the pinned upstream tools (omp, herdr, herdr-app, herdr-core) to
 # their latest release: modules/home/tool-pins.json (version + the x86_64-linux
-# hash), the matching `?ref=` in flake.nix for the tools that have a flake input,
-# each tool's vendored assets, then re-lock just those inputs. TTY-interactive by
-# design — the git diff is the review surface — and with no TTY the bump loop
-# reports and writes nothing. It never runs the full `nix flake update`: that
-# stays `nfu`'s job.
-#
-# The `?ref=` must stay a LITERAL in flake.nix, which is why this script rewrites
-# it instead of Nix deriving it from tool-pins.json (owner of that rule: the omp
-# input in flake.nix).
+# hash) and each tool's vendored assets. Every tool is PIN-ONLY: no host has a
+# flake input for any of them, so there is no `?ref=` to rewrite and no lock to
+# re-resolve. TTY-interactive by design — the git diff is the review surface —
+# and with no TTY the bump loop reports and writes nothing. It never runs
+# `nix flake update`: that stays `nfu`'s job.
 #
 # Exit codes: 0 ran to completion (applied, declined, or nothing new);
 #             1 a check or an apply failed, or a dependency is missing;
@@ -25,9 +21,9 @@ usage: nfb.sh [--help]
 
 For each tool in turn: reports whether a newer release exists and, on a TTY,
 asks before writing. A bump updates modules/home/tool-pins.json (version + the
-x86_64-linux hash), re-vendors each tool's vendored assets (herdr's agent
-asset), and — for the tool with a flake input (omp) — rewrites the `?ref=` in
-flake.nix and re-locks that input. Without a TTY it only reports.
+x86_64-linux hash) and re-vendors each tool's vendored assets (herdr's agent
+asset). Nothing touches flake.nix or flake.lock: all four are pin-only.
+Without a TTY it only reports.
 
 herdr-app and herdr-core come from releases.herdr.dev manifests, not the GitHub
 API, and carry an EXTRA relationship: the app refuses to run against a core
@@ -61,7 +57,6 @@ fi
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$repo_root"
 pins_file="modules/home/tool-pins.json"
-flake_file="flake.nix"
 
 [ -f "$pins_file" ] || {
   printf 'nfb: %s not found (run from a checkout of this repo)\n' "$pins_file" >&2
@@ -85,11 +80,6 @@ declare -A asset=(
   [omp]=omp-linux-x64
   [herdr]=herdr-linux-x86_64
 )
-# The subset of tools that also have a flake input whose `?ref=` this script owns.
-# herdr is absent by design: its input was removed (nothing bound it — the package
-# is the prebuilt FOD), so its pin lives only in tool-pins.json and
-# rewrite_ref/relock have nothing to touch for it.
-declare -A flake_input=([omp]=1)
 
 # Vendored assets, in lockstep with each tool's binary: upstream path at the
 # tag -> this repo's copy -> a guard regex the fetched file must match (catches
@@ -123,51 +113,6 @@ fi
 fail() {
   printf '!! %s\n' "$1" >&2
   exit 1
-}
-
-# rewrite_ref TOOL TAG — point the one input URL for that tool's repo at TAG.
-# Skipped for a tool with no flake input (herdr). Anchored on the repo slug
-# (unique in flake.nix) and asserted afterwards: a silent no-match would leave the
-# pin table and the input ref disagreeing, which is the failure this exists to
-# prevent.
-rewrite_ref() {
-  local tool="$1" tag="$2" n
-  [ -n "${flake_input[$tool]:-}" ] || return 0
-  local repo_slug="${slug[$tool]}"
-  sed -i -E "s|(github:${repo_slug}\?ref=)v[^\"]*|\1${tag}|" "$flake_file"
-  n="$(grep -c "github:${repo_slug}?ref=${tag}" "$flake_file" || true)"
-  if [ "$n" != "1" ]; then
-    fail "flake.nix: expected exactly one 'github:${repo_slug}?ref=${tag}' after the rewrite, found ${n}"
-  fi
-}
-
-# relock TOOL TAG — re-resolve just that input, and only when the lock does not
-# already name TAG (so a routine run is silent, and a run interrupted between the
-# pin write and the lock heals itself next time). Skipped for a tool with no flake
-# input (herdr). Staging is for the review surface, not visibility: nix reads a
-# tracked file's working-tree edits either way, so the pin table and `?ref=` are
-# added only to keep the bump one reviewable, committable set.
-relock() {
-  local tool="$1" tag="$2" locked
-  [ -n "${flake_input[$tool]:-}" ] || return 0
-  locked="$(jq -r --arg t "$tool" '.nodes[$t].original.ref // empty' flake.lock)"
-  if [ "$locked" = "$tag" ]; then
-    return 0
-  fi
-  printf '   flake.lock: %s %s -> %s, re-locking\n' "$tool" "${locked:-<absent>}" "$tag"
-  git add -- "$pins_file" "$flake_file"
-  nix flake update --flake "$repo_root" "$tool"
-  git add -- flake.lock
-}
-
-# applied_status TOOL — what a write of that tool actually touched, said once so
-# the prompt output never claims a re-lock for a pin-only tool.
-applied_status() {
-  if [ -n "${flake_input[$1]:-}" ]; then
-    printf 'pin file + flake.nix ref + flake.lock re-locked'
-  else
-    printf 'pin file only: no flake.nix ref, no lock'
-  fi
 }
 
 # tool_has_vendored_assets TOOL — true when that tool declares vendored assets.
@@ -215,9 +160,8 @@ write_vendored_assets() {
 # ---- manifest-sourced tools: herdr-app / herdr-core ----
 #
 # These two are NOT GitHub releases. Each publishes a JSON manifest with the
-# version, a `core_min` (app only) and per-target `{url, sha256}`; the URL is on
-# releases.herdr.dev, so there is no tag to rewrite in flake.nix and no flake
-# input to re-lock. Same trust shape as the others: the pin is the record.
+# version, a `core_min` (app only) and per-target `{url, sha256}` on
+# releases.herdr.dev. Same trust shape as the others: the pin is the record.
 #
 # ORDER IS LOAD-BEARING: the core is bumped before the app, because the app's
 # guard compares its `core_min` against the core that will be pinned. Bumping the
@@ -328,7 +272,7 @@ manifest_bump() {
   fi
   mv "$tmp_pins" "$pins_file"
 
-  printf 'nfb: %s %s -> %s applied (%s)\n' "$tool" "$cur" "$new" "$(applied_status "$tool")"
+  printf 'nfb: %s %s -> %s applied (pin file only)\n' "$tool" "$cur" "$new"
   git status --short
 }
 
@@ -355,9 +299,9 @@ for tool in "${tools[@]}"; do
     failed=1
     continue
   }
-  # The tag feeds the `sed -i -E "s|…|\1${tag}|"` replacement and the `grep`
-  # assertion in rewrite_ref(); anything but vX.Y.Z could break out of either.
-  # Non-fatal like the checks above, so the other tool is still checked.
+  # The tag is what the pin records and `nfb`'s own output shows; anything but
+  # vX.Y.Z is not a release this repo understands. Non-fatal like the checks
+  # above, so the other tool is still checked.
   [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
     printf '!! %s: release tag %s is not vX.Y.Z\n' "$tool" "$tag" >&2
     failed=1
@@ -369,7 +313,6 @@ for tool in "${tools[@]}"; do
   # The prompt shows both values, so a retracted/odd tag is visible there.
   if [ "$new" = "$cur" ]; then
     printf '%s: v%s (current)\n' "$tool" "$new"
-    relock "$tool" "$tag"
     continue
   fi
 
@@ -414,7 +357,7 @@ for tool in "${tools[@]}"; do
     fetch_vendored_assets "$tool" "$tag"
   fi
 
-  # ---- write the pin table, the input ref, then the assets ----
+  # ---- write the pin table, then the assets ----
   tmp_pins="$(mktemp -p "$tmpdir")"
   jq --indent 2 \
     --arg t "$tool" --arg v "$new" --arg x "$h" \
@@ -422,16 +365,11 @@ for tool in "${tools[@]}"; do
     "$pins_file" >"$tmp_pins"
   mv "$tmp_pins" "$pins_file"
 
-  rewrite_ref "$tool" "$tag"
-
   if tool_has_vendored_assets "$tool"; then
     write_vendored_assets "$tool"
   fi
 
-  # ---- re-lock just this input (helper stages first) ----
-  relock "$tool" "$tag"
-
-  printf 'nfb: %s %s -> %s applied (%s)\n' "$tool" "$cur" "$new" "$(applied_status "$tool")"
+  printf 'nfb: %s %s -> %s applied (pin file only)\n' "$tool" "$cur" "$new"
   git status --short
   if [ "$tool" = herdr ]; then
     printf '!! manual: npx skills add herdrdev/herdr --skill herdr -g   (the herdr skill is npx-managed, not vendored)\n'
