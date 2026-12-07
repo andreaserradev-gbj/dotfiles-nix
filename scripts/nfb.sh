@@ -50,8 +50,8 @@ with tool-pins.json, then exits: no API call, no prompt, no write. The bump path
 reaches that measurement only when a newer tag exists and the user answers y.
 
 --write-ovis-hashes runs the same measurement for the PINNED tag and writes it
-to tool-pins.json, then builds the plugin and re-records the baseline like a
-bump. It is the step after a bump's build failed.
+to tool-pins.json, then builds the plugin like a bump. It is the step after a
+bump's build failed.
 EOF
 }
 
@@ -154,8 +154,7 @@ if [ -z "$host_system" ]; then
   printf 'nfb: unknown architecture %s — hashes will not be cross-checked locally\n' "$(uname -m)" >&2
 fi
 
-# Any abort leaves nothing half-written: every check runs before the write, and
-# a bump whose build fails afterwards stays complete, baseline untouched.
+# Any abort leaves nothing half-written: every check runs before the write.
 fail() {
   printf '!! %s\n' "$1" >&2
   exit 1
@@ -379,9 +378,9 @@ build_ovis_plugin() {
 # and what the next step is. 0 when the build holds or this host ships no ovis.
 prove_ovis() {
   build_ovis_plugin && return 0
-  printf '!! ovis %s is pinned, but its plugin derivation does not build: the bump is written,\n' "$1" >&2
-  printf '!! the baseline is not. Fix what the log names (as a rule a package missing from\n' >&2
-  printf '!! config/ovis/runtime-deps.json), then run: nfb --write-ovis-hashes\n' >&2
+  printf '!! ovis %s is pinned, but its plugin derivation does not build. Fix what the log\n' "$1" >&2
+  printf '!! names (as a rule a package missing from config/ovis/runtime-deps.json), then run:\n' >&2
+  printf '!! nfb --write-ovis-hashes\n' >&2
   return 1
 }
 
@@ -510,12 +509,10 @@ manifest_bump() {
 
   printf 'nfb: %s %s -> %s applied (pin file only: no flake.nix ref, no lock)\n' \
     "$tool" "$cur" "$new"
-  applied=1
   git status --short
 }
 
 failed=0
-applied=0
 
 if [ "$verify_ovis" = 1 ] || [ "$write_ovis" = 1 ]; then
   # The same four values a bump would write, for the pinned tag: compared with
@@ -531,7 +528,7 @@ if [ "$verify_ovis" = 1 ] || [ "$write_ovis" = 1 ]; then
   if [ "$write_ovis" = 1 ]; then
     # The invariants as hard stops rather than `ok`/`FAIL` rows: a value that
     # differs per arch is not something to pin. Then what a bump does after its
-    # write — prove the build, record the baseline only once it holds.
+    # write — prove the build.
     ovis_assert_same "$vsrc" "$vsrc_arm" "$vprod_x86" "$vprod_arm"
     tmp_pins="$(mktemp)"
     ovis_pin_json "${vtag#v}" "$vsrc" "$vdev_x86" "$vdev_arm" "$vprod_x86" \
@@ -541,7 +538,6 @@ if [ "$verify_ovis" = 1 ] || [ "$write_ovis" = 1 ]; then
     mv "$tmp_pins" "$pins_file"
     printf 'nfb: ovis %s hashes re-measured and written\n' "$vtag"
     prove_ovis "$vtag" || exit 1
-    "$repo_root/scripts/record-baseline.sh" || exit 1
     git status --short
     exit 0
   fi
@@ -705,19 +701,12 @@ for tool in "${tools[@]}"; do
 
   printf 'nfb: %s %s -> %s applied (pin file + flake.nix ref + flake.lock re-locked)\n' \
     "$tool" "$cur" "$new"
-  applied=1
   git status --short
   if [ "$tool" = herdr ]; then
     printf '!! manual: npx skills add herdrdev/herdr --skill herdr -g   (the herdr skill is npx-managed, not vendored)\n'
   fi
 done
 
-# A bump is an intended move, so re-record the baseline here instead of leaving
-# the user to notice the gate failing. The recorder stages it with the bump. A
-# bump whose build failed keeps the previous baseline: `failed` holds it back.
-if [ "$applied" = 1 ] && [ "$failed" = 0 ]; then
-  "$repo_root/scripts/record-baseline.sh" || failed=1
-fi
-
+# A move is reported by check-hosts.sh against `verified`; nothing is recorded.
 printf 'next: git diff -> ./scripts/check-hosts.sh -> nrp -> PR per doc/workflow.md\n'
 exit "$failed"

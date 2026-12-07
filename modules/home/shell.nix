@@ -177,13 +177,11 @@ lib.mkIf osConfig.local.dev.enable {
       }
       ngl() { _gens; }
 
-      # nfu — bump every input, then re-record the drvPath baseline. The lock
-      # bump moves whatever hosts those inputs reach, so the move is intended by
-      # construction and needs no manual `--update-baseline`; the recorder
-      # (scripts/record-baseline.sh) records it and stages the file with the bump.
+      # nfu — bump every input. The lock bump moves whatever hosts those inputs
+      # reach, which is intended by construction, so `check-hosts.sh` reports the
+      # movers against `verified` instead of needing a recorded baseline.
       nfu() {
-        nix flake update --flake "${repoAbs}" || return
-        "${repoAbs}/scripts/record-baseline.sh"
+        nix flake update --flake "${repoAbs}"
       }
 
       # nfud — the dry-run twin of nfu: resolve every input, write the would-be
