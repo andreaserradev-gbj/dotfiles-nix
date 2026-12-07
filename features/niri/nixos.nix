@@ -61,7 +61,11 @@
     # Started as the `greeter` user, which needs the binary and the polkit
     # action for the pkexec appearance sync.
     pkgs.noctalia-greeter
-    pkgs.xwayland-satellite
+    # Supreeeme/xwayland-satellite#540: round toplevels per wp_fractional_scale_v1;
+    # doc/niri-session.md tracks removal once nixpkgs ships the fix.
+    (pkgs.xwayland-satellite.overrideAttrs (old: {
+      patches = (old.patches or [ ]) ++ [ ./xwayland-satellite-round-half-up.patch ];
+    }))
 
     # Double-click viewers the MIME defaults in features/niri/mime.nix target.
     pkgs.nautilus
