@@ -1,4 +1,5 @@
 {
+  config,
   lib,
   osConfig,
   pkgs,
@@ -15,6 +16,23 @@ let
   ompPkg = pkgs.callPackage ./omp-prebuilt.nix {
     system = pkgs.stdenv.hostPlatform.system;
   };
+
+  # One list, two layers (the PI_CONFIG_FILES overlay below): they cannot drift.
+  #
+  # `antigravity-cli` is the ONLY provider that spends the flat Google AI Pro
+  # plan — it spawns `agy acp` and drives it with the Google sign-in. omp must
+  # never reach it: that plan is sold for Antigravity's own surfaces, and
+  # Google's terms forbid reusing its entitlements outside the official runtime.
+  #
+  # `google` (GEMINI_API_KEY, AI Studio) and `google-vertex` (GCP) are different
+  # products with their own billing and are deliberately NOT listed. Nor are the
+  # two legacy subscription ids (`google-gemini-cli`, `google-antigravity`):
+  # they are retired in this omp build, so listing them would buy nothing.
+  deniedProviders = [ "antigravity-cli" ];
+
+  # The overlay path, named once: the file below and both environment layers
+  # must agree, or omp reads a different config depending on how it started.
+  overlayPath = "${config.home.homeDirectory}/.omp/agent/no-subscription.yml";
 in
 # omp (oh-my-pi) — the coding agent, adopted per doc/adopting-tools.md and
 # documented in doc/omp.md. Same gate as the other dev-only HM module
@@ -41,14 +59,31 @@ in
       # edits survive until the next switch, so anything not declared here is
       # silently lost at the next rebuild.
       settings = {
-        # Default model — z.ai's GLM 5.3 Flash on the coding-plan endpoint.
-        # The `:high` suffix is omp's thinking-level syntax
-        # (`provider/model:level`) and is declared
-        # because a runtime pick is wiped by the next switch. The deepseek cloud
-        # stub stays selectable for benchmarks; models.yml (below) pins only the
-        # zai key — ollama needs no entry there, omp discovers its per-tag
-        # context and capabilities from /api/show.
-        modelRoles.default = "zai/glm-5.3-flash:high";
+        # Default model — Ollama Cloud's DeepSeek V4.1 Flash, the `1017` build.
+        # `1017` is part of the MODEL ID (its own roster row: 1M ctx, 384K out,
+        # images), not a thinking level: `omp models` lists
+        # `deepseek-v4.1-flash` and `deepseek-v4.1-flash:1017` separately, and a
+        # thinking level would append one more suffix (`…:1017:high`).
+        #
+        # Declared WITHOUT a thinking level on purpose. The previous default
+        # (`zai/glm-5.3-flash:high`) pinned one, and the live config carried
+        # `…:1017:high`; dropping it here is a choice, not an oversight — this
+        # model is fast enough at its default, and pinning a level on a
+        # provider's 1M-context build buys little. A runtime pick is wiped by
+        # the next switch, so change it HERE if it is wrong.
+        modelRoles.default = "ollama-cloud/deepseek-v4.1-flash:1017";
+
+        # The subscription door, layer one of two. `antigravity-cli` spawns
+        # `agy acp` on the Google sign-in — the flat AI Pro plan — and omp must
+        # never reach it (the list's comment in the `let` block says why).
+        # Measured: an explicit `--model antigravity-cli/…` then fails closed
+        # with `Provider "antigravity-cli" is disabled`, and disabled providers
+        # are excluded from getAvailable(), so they cannot be picked as a role
+        # default, a retry fallback or the cheapest-vision fallback.
+        #
+        # `enabledModels` is NOT a gate — measured: a [zai/*, ollama/*] list
+        # still offered all 55 Google models and still made a live Google call.
+        disabledProviders = deniedProviders;
 
         # Web search walks modelRoles.web, not a model provider: without this it
         # falls through to keyless scrapes and browser-backed engines that need a
@@ -58,14 +93,17 @@ in
         # daemon's own `ollama signin` (doc/secrets.md).
         modelRoles.web = "web/ollama";
 
-        # Onboarding suppression, two keys with distinct jobs. setupVersion = 2
-        # marks onboarding complete (what the wizard itself writes — omp's
-        # CURRENT_SETUP_VERSION) and is needed because the activation wipes the
-        # runtime completion state the previous config.yml carried.
-        # startup.setupWizard = false blanks all onboarding scenes even if a
-        # future release bumps that constant (selectSetupScenes returns [] when
-        # it is false).
-        setupVersion = 2;
+        # Onboarding suppression, two keys with distinct jobs. setupVersion
+        # marks onboarding complete (omp's CURRENT_SETUP_VERSION) and is needed
+        # because the activation wipes the runtime completion state the previous
+        # config.yml carried. `startup.setupWizard = false` blanks all onboarding
+        # scenes even if a future release bumps that constant (selectSetupScenes
+        # returns [] when it is false).
+        #
+        # 3, not 2: omp itself wrote 3 into the live config.yml, so declaring 2
+        # re-imposed a stale value on every switch. 2 was this repo's guess at
+        # the constant, not a measurement of it.
+        setupVersion = 3;
         "startup.setupWizard" = false;
 
         # The version check, off — matching herdr's update.version_check = false.
@@ -99,6 +137,42 @@ in
         headers.Authorization = "Bearer \${CONTEXT7_API_KEY}";
       };
     };
+
+    # The subscription door, layer two. `disabledProviders` is an ARRAY, so it
+    # REPLACES per layer rather than merging: measured, a project `.omp/config.yml`
+    # declaring its own list wiped the global entries and let an explicit
+    # `--model antigravity-cli/…` through. A PI_CONFIG_FILES overlay loads AFTER
+    # the project layer and re-asserts, and measured it held against such a
+    # project config.
+    #
+    # JSON is valid YAML, so both layers come from the one `deniedProviders`
+    # value and cannot drift.
+    #
+    # Caveats, deliberately not glossed: `omp --config x.yml` still beats the
+    # overlay; unsetting PI_CONFIG_FILES or deleting this file re-opens the door
+    # (a missing file is a hard error for every omp launch, so that fails loudly).
+    # The durable guarantee is that omp never HOLDS an Antigravity credential —
+    # no `agy` login, no token for that provider in agent.db. This is the second
+    # line of defence, not the first.
+    home.file.".omp/agent/no-subscription.yml".text = builtins.toJSON {
+      disabledProviders = deniedProviders;
+    };
+
+    # BOTH layers of the environment, because they reach different processes and
+    # NEITHER covers the other (measured 2026-12-07):
+    #
+    #   systemd.user.sessionVariables -> ~/.config/environment.d/ -> the user
+    #     MANAGER. That is what herdr's unit and its panes inherit. It never
+    #     reaches an interactive shell, so `omp` run from a terminal got no
+    #     overlay — measured: the manager had PI_CONFIG_FILES while both
+    #     `bash -lc` and `zsh -ic` showed it unset.
+    #   home.sessionVariables -> hm-session-vars.sh -> login and interactive
+    #     shells (.zshenv sources it), but NOT a service the manager starts.
+    #
+    # The overlay is only worth anything if it is present wherever omp runs, so
+    # both are declared from one path and cannot disagree.
+    systemd.user.sessionVariables.PI_CONFIG_FILES = overlayPath;
+    home.sessionVariables.PI_CONFIG_FILES = overlayPath;
 
     # Provider credentials, override-only: the built-in `zai` provider keeps its
     # catalog endpoint (the global coding-plan URL) and models; only the key is
