@@ -34,13 +34,12 @@
 
   networking.hostName = "geekom";
 
-  # NVRAM writes are safe and wanted on real UEFI hardware; the VM sets this
-  # false.
+  # NVRAM writes are safe and wanted on real UEFI hardware.
   boot.loader.efi.canTouchEfiVariables = true;
 
   # 20s rather than the 5s default: this boot menu is the only recovery path,
   # and 5 seconds is too short to catch when walking up to a machine that is
-  # already POSTing. The VM keeps the default.
+  # already POSTing.
   boot.loader.timeout = 20;
 
   # amdgpu (Radeon 890M microcode) and the MT7925 combo radio — Wi-Fi and,

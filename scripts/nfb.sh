@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # nfb.sh — bump the pinned upstream tools (omp, herdr, herdr-reviewr, ovis,
 # herdr-app, herdr-core) to their latest release: modules/home/tool-pins.json
-# (version + both per-arch hashes), the matching `?ref=` in flake.nix for the
+# (version + the x86_64-linux hash), the matching `?ref=` in flake.nix for the
 # tools that have a flake input, each tool's vendored assets, then re-lock just
 # those inputs. TTY-interactive by design
 # — the git diff is the review surface — and with no TTY the bump loop reports
@@ -29,24 +29,24 @@ herdr-core) to their latest upstream release.
 usage: nfb.sh [--help] [--verify-ovis-hashes] [--write-ovis-hashes]
 
 For each tool in turn: reports whether a newer release exists and, on a TTY,
-asks before writing. A bump updates modules/home/tool-pins.json (version + both
-per-arch hashes), re-vendors each tool's vendored assets (herdr's two agent
-assets, reviewr's plugin manifest, ovis's plugin manifest), and — for the tools
-with a flake input (omp) — rewrites the `?ref=` in flake.nix and re-locks that
-input. Without a TTY it only reports.
+asks before writing. A bump updates modules/home/tool-pins.json (version + the
+x86_64-linux hash), re-vendors each tool's vendored assets (herdr's agent asset,
+reviewr's plugin manifest, ovis's plugin manifest), and — for the tools with a
+flake input (omp) — rewrites the `?ref=` in flake.nix and re-locks that input.
+Without a TTY it only reports.
 
 herdr-app and herdr-core come from releases.herdr.dev manifests, not the GitHub
 API, and carry an EXTRA relationship: the app refuses to run against a core
 older than its `core_min`. The core is bumped first, and the app's bump is
 refused when its `core_min` is newer than the core that would be pinned.
 
-ovis is the one source build: besides the two PTY-host assets it records the
-source tree's hash and two dependency trees per arch, which costs a bun install
-per arch. Its vendored manifest is rewritten by the derivation, so the copy in
-config/ovis/ stays the pristine upstream file.
+ovis is the one source build: besides the PTY-host asset it records the source
+tree's hash and two dependency trees, which costs two bun installs. Its vendored
+manifest is rewritten by the derivation, so the copy in config/ovis/ stays the
+pristine upstream file.
 
---verify-ovis-hashes re-measures ovis's four committed hashes and compares them
-with tool-pins.json, then exits: no API call, no prompt, no write. The bump path
+--verify-ovis-hashes re-measures ovis's committed hashes and compares them with
+tool-pins.json, then exits: no API call, no prompt, no write. The bump path
 reaches that measurement only when a newer tag exists and the user answers y.
 
 --write-ovis-hashes runs the same measurement for the PINNED tag and writes it
@@ -100,20 +100,17 @@ declare -A slug=(
 )
 declare -A asset=(
   [omp:x86_64-linux]=omp-linux-x64
-  [omp:aarch64-linux]=omp-linux-arm64
   [herdr:x86_64-linux]=herdr-linux-x86_64
-  [herdr:aarch64-linux]=herdr-linux-aarch64
   [herdr-reviewr:x86_64-linux]=herdr-reviewr-x86_64-unknown-linux-musl.tar.gz
-  [herdr-reviewr:aarch64-linux]=herdr-reviewr-aarch64-unknown-linux-musl.tar.gz
   [ovis:x86_64-linux]=ovis-pty-sidecar-linux-x64
-  [ovis:aarch64-linux]=ovis-pty-sidecar-linux-arm64
 )
 # The subset of tools that also have a flake input whose `?ref=` this script owns.
 # herdr is absent by design: its input was removed (nothing bound it — the package
 # is the prebuilt FOD), so its pin lives only in tool-pins.json and
 # rewrite_ref/relock have nothing to touch for it.
 declare -A flake_input=([omp]=1)
-systems=(x86_64-linux aarch64-linux)
+# x86_64-linux only: both hosts are x86_64, so no per-arch tree is pinned.
+systems=(x86_64-linux)
 
 # Vendored assets, in lockstep with each tool's binary: upstream path at the
 # tag -> this repo's copy -> a guard regex the fetched file must match (catches
@@ -145,13 +142,14 @@ systems=(x86_64-linux aarch64-linux)
   ovis_asset_marker=('^version = ')
 }
 
+# The Mac is aarch64-darwin: it edits the repo but builds no host, so the asset
+# digest cannot be cross-checked there. Everything else is pinned for x86_64-linux.
 case "$(uname -m)" in
   x86_64) host_system="x86_64-linux" ;;
-  aarch64 | arm64) host_system="aarch64-linux" ;;
   *) host_system="" ;;
 esac
 if [ -z "$host_system" ]; then
-  printf 'nfb: unknown architecture %s — hashes will not be cross-checked locally\n' "$(uname -m)" >&2
+  printf 'nfb: %s — asset digests will not be cross-checked locally\n' "$(uname -m)" >&2
 fi
 
 # Any abort leaves nothing half-written: every check runs before the write.
@@ -242,26 +240,19 @@ write_vendored_assets() {
   done
 }
 
-# ovis_dep_hashes TAG SYS — print the source hash, the dev-tree hash and the prod-tree
-# hash for one system, in one `sha256-…` line each, space separated.
+# ovis_dep_hashes TAG — print the source hash, the dev-tree hash and the prod-tree
+# hash, in one `sha256-…` line each, space separated.
 #
 # The source hash comes from the GitHub archive, which `fetchFromGitHub` also
 # uses: archive/refs/tags/<tag>.tar.gz and archive/<tag>.tar.gz yield the same
 # tree (verified for v0.4.18), so this matches what the derivation will fetch.
 #
 # The two dependency trees are the FODs' outputs, so they are computed the way
-# the FODs compute them: a `bun install` for the target arch with HOME and the
-# cache inside a scratch dir. `--cpu` matters — the dev tree is per-arch (different
-# native bindings), while the prod allowlist is arch-independent
-# and resolves identically for both. That is why both prod entries carry one
-# value and nfb writes it twice rather than measuring twice.
+# the FODs compute them: a frozen `bun install` with HOME and the cache inside a
+# scratch dir. `--cpu` pins the target arch, so the tree is the same whichever
+# machine runs nfb (the Mac is aarch64-darwin).
 ovis_dep_hashes() {
-  local tag="$1" sys="$2" cpu tmp src src_tree dev prod bun
-  case "$sys" in
-    x86_64-linux) cpu=x64 ;;
-    aarch64-linux) cpu=arm64 ;;
-    *) fail "ovis: no bun target for $sys" ;;
-  esac
+  local tag="$1" tmp src src_tree dev prod bun cpu=x64
   # bun from the flake's unstable tree, not PATH: it is not installed on the dev
   # hosts (the derivation supplies it), and a 1.3.x from PATH is rejected by
   # upstream's preflight. Resolved through the flake so this uses the same bun
@@ -295,7 +286,7 @@ ovis_dep_hashes() {
   dev="$(cd "$tmp/dev" && HOME="$tmp/dev/.home" BUN_INSTALL_CACHE_DIR="$tmp/dev/.cache" \
     "$bun" install --frozen-lockfile --ignore-scripts --os=linux --cpu="$cpu" >/dev/null 2>&1 \
     && nix hash path node_modules)" ||
-    fail "ovis: bun install (dev, $sys) failed — nothing written"
+    fail "ovis: bun install (dev) failed — nothing written"
 
   # prod: the allowlist from config/ovis/runtime-deps.json, which the derivation
   # also reads. Not `--production`: that keeps every runtime dependency.
@@ -316,40 +307,25 @@ ovis_dep_hashes() {
   prod="$(cd "$tmp/prod" && HOME="$tmp/prod/.home" BUN_INSTALL_CACHE_DIR="$tmp/prod/.cache" \
     "$bun" install --ignore-scripts --os=linux --cpu="$cpu" >/dev/null 2>&1 \
     && nix hash path node_modules)" ||
-    fail "ovis: bun install (prod, $sys) failed — nothing written"
+    fail "ovis: bun install (prod) failed — nothing written"
 
   rm -rf "$tmp"
   printf '%s %s %s\n' "$src" "$dev" "$prod"
 }
 
-# ovis_assert_same SRC_X86 SRC_ARM PROD_X86 PROD_ARM — the two invariants every
-# ovis measurement rests on: the source FOD is arch-independent, and the prod
-# allowlist holds nothing platform-specific. Measured, not assumed, each time.
-ovis_assert_same() {
-  [ "$1" = "$2" ] ||
-    fail "ovis: source hash differs per arch ($1 vs $2) — the source FOD is arch-independent, so this is a bug"
-  [ "$3" = "$4" ] ||
-    fail "ovis: prod tree hash differs per arch ($3 vs $4) — runtime-deps.json gained a platform-specific package"
-}
-
-# ovis_pin_json VER SRC DEV_X86 DEV_ARM PROD PTY_X86 PTY_ARM PINS — ovis's entry
-# of the pin table with the measured values, as JSON on stdout. One writer for
-# the bump and the re-measure: the PTY-host pair is the release's on a bump and
-# the table's own on a re-measure.
+# ovis_pin_json VER SRC DEV PROD PTY PINS — ovis's entry of the pin table with
+# the measured values, as JSON on stdout. One writer for the bump and the
+# re-measure: the PTY-host hash is the release's on a bump and the table's own on
+# a re-measure.
 ovis_pin_json() {
   jq --indent 2 \
-    --arg v "$1" --arg src "$2" \
-    --arg dx "$3" --arg da "$4" --arg pr "$5" \
-    --arg px "$6" --arg pa "$7" \
+    --arg v "$1" --arg src "$2" --arg d "$3" --arg p "$4" --arg x "$5" \
     '.ovis.version = $v
      | .ovis.source = $src
-     | .ovis.nodeModulesDev["x86_64-linux"] = $dx
-     | .ovis.nodeModulesDev["aarch64-linux"] = $da
-     | .ovis.nodeModulesProd["x86_64-linux"] = $pr
-     | .ovis.nodeModulesProd["aarch64-linux"] = $pr
-     | .ovis.ptyHost["x86_64-linux"] = $px
-     | .ovis.ptyHost["aarch64-linux"] = $pa' \
-    "$8"
+     | .ovis.nodeModulesDev["x86_64-linux"] = $d
+     | .ovis.nodeModulesProd["x86_64-linux"] = $p
+     | .ovis.ptyHost["x86_64-linux"] = $x' \
+    "$6"
 }
 
 # build_ovis_plugin — build the ovis plugin derivation this host's system
@@ -415,7 +391,7 @@ semver_lt() {
 
 # manifest_bump TOOL — report or apply one manifest-sourced bump.
 manifest_bump() {
-  local tool="$1" rel cur new sri_x86 sri_arm sys url hex h fetched tmp_pins core_min pinned_core
+  local tool="$1" rel cur new sri sys url hex h fetched tmp_pins core_min pinned_core
   rel="$(manifest_latest "$tool")" || {
     printf '!! %s: release manifest request failed\n' "$tool" >&2
     failed=1
@@ -452,30 +428,26 @@ manifest_bump() {
       ;;
   esac
 
-  # Both arches are resolved BEFORE the write: a manifest missing a target must
-  # leave the pin table untouched.
+  # x86_64 is resolved BEFORE the write: a manifest missing that target must
+  # leave the pin table untouched. The Mac cannot download the asset, so it
+  # hashes from the manifest alone (which is what the pin is, either way).
   for sys in "${systems[@]}"; do
-    case "$sys" in
-      x86_64-linux) url="$(jq -er '.targets."linux-x86_64".url' <<<"$rel")" ;;
-      aarch64-linux) url="$(jq -er '.targets."linux-aarch64".url' <<<"$rel")" ;;
-    esac || fail "$tool: manifest has no linux target for ${sys} — nothing written"
-    hex="$(case "$sys" in
-      x86_64-linux) jq -er '.targets."linux-x86_64".sha256' <<<"$rel" ;;
-      aarch64-linux) jq -er '.targets."linux-aarch64".sha256' <<<"$rel" ;;
-    esac)" || fail "$tool: manifest has no sha256 for ${sys} — nothing written"
+    url="$(jq -er '.targets."linux-x86_64".url' <<<"$rel")" ||
+      fail "$tool: manifest has no linux-x86_64 target — nothing written"
+    hex="$(jq -er '.targets."linux-x86_64".sha256' <<<"$rel")" ||
+      fail "$tool: manifest has no linux-x86_64 sha256 — nothing written"
     h="$(nix hash convert --hash-algo sha256 --from base16 --to sri "$hex")" ||
       fail "$tool: cannot convert the ${sys} hash — nothing written"
-    # Cross-check the manifest against the bytes, both arches: unlike a GitHub
-    # digest there is nothing else to corroborate a vendor-hosted manifest.
-    fetched="$(nix store prefetch-file --json --hash-type sha256 "$url" | jq -r .hash)" ||
-      fail "$tool: cannot fetch ${url} — nothing written"
-    [ "$fetched" = "$h" ] ||
-      fail "$tool: ${sys} manifest hash ${h} != downloaded ${fetched} — nothing written"
-    printf '   %s: verified against the downloaded asset\n' "$sys"
-    case "$sys" in
-      x86_64-linux) sri_x86="$h" ;;
-      aarch64-linux) sri_arm="$h" ;;
-    esac
+    # Cross-check the manifest against the bytes: unlike a GitHub digest there
+    # is nothing else to corroborate a vendor-hosted manifest.
+    if [ "$sys" = "$host_system" ]; then
+      fetched="$(nix store prefetch-file --json --hash-type sha256 "$url" | jq -r .hash)" ||
+        fail "$tool: cannot fetch ${url} — nothing written"
+      [ "$fetched" = "$h" ] ||
+        fail "$tool: ${sys} manifest hash ${h} != downloaded ${fetched} — nothing written"
+      printf '   %s: verified against the downloaded asset\n' "$sys"
+    fi
+    sri="$h"
   done
 
   # The app refuses a core older than its `core_min` (its setup screen would ask
@@ -493,16 +465,15 @@ manifest_bump() {
   tmp_pins="$(mktemp)"
   if [ "$tool" = herdr-app ]; then
     jq --indent 2 \
-      --arg v "$new" --arg x "$sri_x86" --arg a "$sri_arm" --arg m "$core_min" \
+      --arg v "$new" --arg x "$sri" --arg m "$core_min" \
       '."herdr-app".version = $v
        | ."herdr-app".["x86_64-linux"] = $x
-       | ."herdr-app".["aarch64-linux"] = $a
        | (if $m == "" then del(."herdr-app".core_min) else ."herdr-app".core_min = $m end)' \
       "$pins_file" >"$tmp_pins"
   else
     jq --indent 2 \
-      --arg t "$tool" --arg v "$new" --arg x "$sri_x86" --arg a "$sri_arm" \
-      '.[$t].version = $v | .[$t]["x86_64-linux"] = $x | .[$t]["aarch64-linux"] = $a' \
+      --arg t "$tool" --arg v "$new" --arg x "$sri" \
+      '.[$t].version = $v | .[$t]["x86_64-linux"] = $x' \
       "$pins_file" >"$tmp_pins"
   fi
   mv "$tmp_pins" "$pins_file"
@@ -520,20 +491,13 @@ if [ "$verify_ovis" = 1 ] || [ "$write_ovis" = 1 ]; then
   # --verify-ovis-hashes a check rather than a print: a mismatch means the
   # derivation would resolve a different tree than the pin records.
   vtag="v$(jq -r '.ovis.version' "$pins_file")"
-  vx="$(ovis_dep_hashes "$vtag" x86_64-linux)" || exit 1
-  read -r vsrc vdev_x86 vprod_x86 <<<"$vx"
-  va="$(ovis_dep_hashes "$vtag" aarch64-linux)" || exit 1
-  read -r vsrc_arm vdev_arm vprod_arm <<<"$va"
+  vx="$(ovis_dep_hashes "$vtag")" || exit 1
+  read -r vsrc vdev vprod <<<"$vx"
 
   if [ "$write_ovis" = 1 ]; then
-    # The invariants as hard stops rather than `ok`/`FAIL` rows: a value that
-    # differs per arch is not something to pin. Then what a bump does after its
-    # write — prove the build.
-    ovis_assert_same "$vsrc" "$vsrc_arm" "$vprod_x86" "$vprod_arm"
     tmp_pins="$(mktemp)"
-    ovis_pin_json "${vtag#v}" "$vsrc" "$vdev_x86" "$vdev_arm" "$vprod_x86" \
+    ovis_pin_json "${vtag#v}" "$vsrc" "$vdev" "$vprod" \
       "$(jq -r '.ovis.ptyHost["x86_64-linux"]' "$pins_file")" \
-      "$(jq -r '.ovis.ptyHost["aarch64-linux"]' "$pins_file")" \
       "$pins_file" >"$tmp_pins"
     mv "$tmp_pins" "$pins_file"
     printf 'nfb: ovis %s hashes re-measured and written\n' "$vtag"
@@ -553,14 +517,8 @@ if [ "$verify_ovis" = 1 ] || [ "$write_ovis" = 1 ]; then
     fi
   }
   expect ovis.source "$vsrc" "$(jq -r '.ovis.source' "$pins_file")"
-  expect 'ovis.nodeModulesDev.x86_64-linux' "$vdev_x86" "$(jq -r '.ovis.nodeModulesDev["x86_64-linux"]' "$pins_file")"
-  expect 'ovis.nodeModulesDev.aarch64-linux' "$vdev_arm" "$(jq -r '.ovis.nodeModulesDev["aarch64-linux"]' "$pins_file")"
-  expect 'ovis.nodeModulesProd.x86_64-linux' "$vprod_x86" "$(jq -r '.ovis.nodeModulesProd["x86_64-linux"]' "$pins_file")"
-  expect 'ovis.nodeModulesProd.aarch64-linux' "$vprod_arm" "$(jq -r '.ovis.nodeModulesProd["aarch64-linux"]' "$pins_file")"
-  # The two invariants the bump path asserts, re-checked here: the source FOD is
-  # arch-independent, and the allowlist holds nothing platform-specific.
-  expect 'source is arch-independent' "$vsrc_arm" "$vsrc"
-  expect 'prod tree is arch-independent' "$vprod_arm" "$vprod_x86"
+  expect 'ovis.nodeModulesDev.x86_64-linux' "$vdev" "$(jq -r '.ovis.nodeModulesDev["x86_64-linux"]' "$pins_file")"
+  expect 'ovis.nodeModulesProd.x86_64-linux' "$vprod" "$(jq -r '.ovis.nodeModulesProd["x86_64-linux"]' "$pins_file")"
   exit "$mismatch"
 fi
 
@@ -618,24 +576,17 @@ for tool in "${tools[@]}"; do
       ;;
   esac
 
-  # ---- ovis: four hashes per arch, not two asset hashes ----
+  # ---- ovis: three hashes, not one asset hash ----
   # Its pin carries the PTY-host asset (same shape as the others) plus the source
   # tree and the two dependency trees. Measured here because no FOD can be
   # resolved without the hash it would produce.
   if [ "$tool" = ovis ]; then
-    # Both arches are measured from whatever host runs nfb: the FOD passes
-    # `--cpu=<arch>` on either host, so an `--cpu=arm64` install here is the very
-    # tree the FOD produces on aarch64.
-    ovis_x86="$(ovis_dep_hashes "$tag" x86_64-linux)" || fail "ovis: hashing x86_64 failed — nothing written"
-    read -r ovis_src ovis_dev_x86 ovis_prod_x86 <<<"$ovis_x86"
-    ovis_arm="$(ovis_dep_hashes "$tag" aarch64-linux)" || fail "ovis: hashing aarch64 failed — nothing written"
-    read -r ovis_src_arm ovis_dev_arm ovis_prod_arm <<<"$ovis_arm"
-    ovis_assert_same "$ovis_src" "$ovis_src_arm" "$ovis_prod_x86" "$ovis_prod_arm"
+    ovis_x="$(ovis_dep_hashes "$tag")" || fail "ovis: hashing failed — nothing written"
+    read -r ovis_src ovis_dev ovis_prod <<<"$ovis_x"
   fi
 
-  # ---- resolve + verify both hashes (no writes yet) ----
-  sri_x86=""
-  sri_arm=""
+  # ---- resolve + verify the asset hash (no writes yet) ----
+  sri=""
   for sys in "${systems[@]}"; do
     name="${asset[$tool:$sys]}"
     if [ -z "$(jq -r --arg n "$name" '[.assets[]|select(.name==$n)][0].name // empty' <<<"$rel")" ]; then
@@ -655,10 +606,7 @@ for tool in "${tools[@]}"; do
         fail "$tool: ${name} digest ${h} != downloaded ${fetched} — nothing written"
       printf '   %s: verified against the downloaded asset\n' "$sys"
     fi
-    case "$sys" in
-      x86_64-linux) sri_x86="$h" ;;
-      aarch64-linux) sri_arm="$h" ;;
-    esac
+    sri="$h"
   done
 
   # ---- vendored assets: fetch + validate to temp files, still before any write ----
@@ -670,12 +618,12 @@ for tool in "${tools[@]}"; do
   # ---- write the pin table, the input ref, then the assets ----
   tmp_pins="$(mktemp)"
   if [ "$tool" = ovis ]; then
-    ovis_pin_json "$new" "$ovis_src" "$ovis_dev_x86" "$ovis_dev_arm" "$ovis_prod_x86" \
-      "$sri_x86" "$sri_arm" "$pins_file" >"$tmp_pins"
+    ovis_pin_json "$new" "$ovis_src" "$ovis_dev" "$ovis_prod" "$sri" \
+      "$pins_file" >"$tmp_pins"
   else
     jq --indent 2 \
-      --arg t "$tool" --arg v "$new" --arg x "$sri_x86" --arg a "$sri_arm" \
-      '.[$t].version = $v | .[$t]["x86_64-linux"] = $x | .[$t]["aarch64-linux"] = $a' \
+      --arg t "$tool" --arg v "$new" --arg x "$sri" \
+      '.[$t].version = $v | .[$t]["x86_64-linux"] = $x' \
       "$pins_file" >"$tmp_pins"
   fi
   mv "$tmp_pins" "$pins_file"

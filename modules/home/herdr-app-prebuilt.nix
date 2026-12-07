@@ -6,7 +6,6 @@
   makeWrapper,
   libxcb,
   libxkbcommon,
-  system,
   wayland,
   vulkan-loader,
   libglvnd,
@@ -29,17 +28,10 @@
 let
   pins = (builtins.fromJSON (builtins.readFile ./tool-pins.json))."herdr-app";
   version = pins.version;
-  srcs = {
-    x86_64-linux = {
-      url = "https://releases.herdr.dev/app/${version}/herdr-app-linux-x86_64.tar.gz";
-      hash = pins."x86_64-linux";
-    };
-    aarch64-linux = {
-      url = "https://releases.herdr.dev/app/${version}/herdr-app-linux-aarch64.tar.gz";
-      hash = pins."aarch64-linux";
-    };
+  src = {
+    url = "https://releases.herdr.dev/app/${version}/herdr-app-linux-x86_64.tar.gz";
+    hash = pins."x86_64-linux";
   };
-  src = srcs.${system} or (throw "herdr-app-prebuilt: unsupported system ${system}");
 in
 stdenv.mkDerivation {
   pname = "herdr-app";
@@ -93,10 +85,7 @@ stdenv.mkDerivation {
     homepage = "https://herdr.dev";
     license = lib.licenses.asl20;
     mainProgram = "herdr-app";
-    platforms = [
-      "x86_64-linux"
-      "aarch64-linux"
-    ];
+    platforms = [ "x86_64-linux" ];
     sourceProvenance = with lib.sourceTypes; [ binaryNativeCode ];
   };
 }

@@ -1,44 +1,36 @@
 {
   "omp": {
     "version": "19.4.7",
-    "x86_64-linux": "sha256-dFh7uIXgKhdd0bF2RnPsO3tK4+rv0Vf9+xyu1nLVcnY=",
-    "aarch64-linux": "sha256-SUvOByKlPr9+SOFsatwMhnQLWYyvs6fpD9GJjksRrxQ="
+    "x86_64-linux": "sha256-dFh7uIXgKhdd0bF2RnPsO3tK4+rv0Vf9+xyu1nLVcnY="
   },
   "herdr": {
     "version": "0.9.5",
-    "x86_64-linux": "sha256-FNnovItKngEY13wyJm921GHwm0A0LrI3UpYL2J9Zkp0=",
-    "aarch64-linux": "sha256-F9dTby2lCFlSNoDvJ53/ysjkojX05G/o2mwuxEFBiXw="
+    "x86_64-linux": "sha256-FNnovItKngEY13wyJm921GHwm0A0LrI3UpYL2J9Zkp0="
   },
   "herdr-app": {
     "version": "0.1.20",
     "core_min": "0.1.11",
-    "x86_64-linux": "sha256-1Supe3KzGeBFe8z5dInL6ltjb9v7+OUHMvt9F8K80tQ=",
-    "aarch64-linux": "sha256-3tJ61/weI5MqTblR9Ctrj3kZvVdHf+PL3IovaZIqb/Q="
+    "x86_64-linux": "sha256-1Supe3KzGeBFe8z5dInL6ltjb9v7+OUHMvt9F8K80tQ="
   },
   "herdr-core": {
     "version": "0.1.23",
-    "x86_64-linux": "sha256-wneaGD2NrlGD4Io0krf8sk6V1domOGQoNlqISpwCBm0=",
-    "aarch64-linux": "sha256-fqLUo+0dW4uTMx9yZmqr9uIZ3HPBeRqEq0/0pu+TSD0="
+    "x86_64-linux": "sha256-wneaGD2NrlGD4Io0krf8sk6V1domOGQoNlqISpwCBm0="
   },
   "herdr-reviewr": {
     "version": "0.52.2",
-    "x86_64-linux": "sha256-a12Gizo95hMLl9x2f3pWJVeCxpJZ0yBPtWgoCQmRwtM=",
-    "aarch64-linux": "sha256-0fn1HewXNog7Fmwpc7i907itZNyiDPaB1vDHnIieSUQ="
+    "x86_64-linux": "sha256-a12Gizo95hMLl9x2f3pWJVeCxpJZ0yBPtWgoCQmRwtM="
   },
   "ovis": {
     "version": "0.5.15",
     "source": "sha256-Adp867K5Oq8Oj9peNYTr+K2qwSTvEfdFiSxgFO5ozo8=",
     "nodeModulesDev": {
-      "x86_64-linux": "sha256-ROYzwjzx7xV+f0r8QvLYOStTkl/qS2tFWKWkJuc6eu8=",
-      "aarch64-linux": "sha256-Ml7CnD5wlK7X4v7FpPww50gVUXyGUTG1zQgD36n9AY4="
+      "x86_64-linux": "sha256-ROYzwjzx7xV+f0r8QvLYOStTkl/qS2tFWKWkJuc6eu8="
     },
     "nodeModulesProd": {
-      "x86_64-linux": "sha256-OtRdnJWJlpymVcx0Adob2ggAtkQ0BXvOYVoFGbHZFAM=",
-      "aarch64-linux": "sha256-OtRdnJWJlpymVcx0Adob2ggAtkQ0BXvOYVoFGbHZFAM="
+      "x86_64-linux": "sha256-OtRdnJWJlpymVcx0Adob2ggAtkQ0BXvOYVoFGbHZFAM="
     },
     "ptyHost": {
-      "x86_64-linux": "sha256-iz44pu9SLWFG02Ooj7XC6pKh9MmtnOTf43gTGSWD9/U=",
-      "aarch64-linux": "sha256-k4Choq3r6krhoFtVm1vE3eEjEH/yBDva3JiUvoj7yWY="
+      "x86_64-linux": "sha256-iz44pu9SLWFG02Ooj7XC6pKh9MmtnOTf43gTGSWD9/U="
     }
   }
 }

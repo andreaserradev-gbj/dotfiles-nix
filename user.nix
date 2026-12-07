@@ -36,7 +36,6 @@ let
   };
 in
 {
-  nixos = owner;
   geekom = owner;
 
   # Non-technical user on the hplaptop host. No `sshKey` (sshd is off there —

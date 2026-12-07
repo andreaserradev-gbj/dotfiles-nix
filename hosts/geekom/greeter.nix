@@ -76,8 +76,7 @@
   systemd.services.plymouth-poweroff.wantedBy = lib.mkForce [ ];
 
   # Password auth — a daily workstation with sops secrets and SSH keys on
-  # disk, not a kiosk (the VM's greetd uses `nullok` for exactly that
-  # reason). No `initial_session`: nothing autologins.
+  # disk. No `initial_session`: nothing autologins.
   # The greeter runs from nixos-unstable — see the version note below.
   services.greetd.settings.default_session.command = "${lib.getExe unstablePkgs.noctalia-greeter}";
 

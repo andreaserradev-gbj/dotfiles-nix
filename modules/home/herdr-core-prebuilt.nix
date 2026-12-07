@@ -2,7 +2,6 @@
   lib,
   stdenvNoCC,
   fetchurl,
-  system,
 }:
 # herdr-core (`hc`): the server that keeps terminals and agents alive when the
 # app window closes. herdr-app finds it on PATH and accepts it only when
@@ -15,17 +14,10 @@
 let
   pins = (builtins.fromJSON (builtins.readFile ./tool-pins.json))."herdr-core";
   version = pins.version;
-  srcs = {
-    x86_64-linux = {
-      url = "https://releases.herdr.dev/core/${version}/herdr-core-linux-x86_64.tar.gz";
-      hash = pins."x86_64-linux";
-    };
-    aarch64-linux = {
-      url = "https://releases.herdr.dev/core/${version}/herdr-core-linux-aarch64.tar.gz";
-      hash = pins."aarch64-linux";
-    };
+  src = {
+    url = "https://releases.herdr.dev/core/${version}/herdr-core-linux-x86_64.tar.gz";
+    hash = pins."x86_64-linux";
   };
-  src = srcs.${system} or (throw "herdr-core-prebuilt: unsupported system ${system}");
 in
 stdenvNoCC.mkDerivation {
   pname = "herdr-core";
@@ -60,10 +52,7 @@ stdenvNoCC.mkDerivation {
     homepage = "https://herdr.dev";
     license = lib.licenses.asl20;
     mainProgram = "herdr-core";
-    platforms = [
-      "x86_64-linux"
-      "aarch64-linux"
-    ];
+    platforms = [ "x86_64-linux" ];
     sourceProvenance = with lib.sourceTypes; [ binaryNativeCode ];
   };
 }

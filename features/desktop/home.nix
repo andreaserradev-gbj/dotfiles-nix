@@ -1,8 +1,7 @@
 # Home-Manager half of the desktop seam, gated on the SAME option as the NixOS
 # half; `osConfig` is auto-injected, so no flake wiring is needed.
 #
-# This ADDS ghostty and does NOT replace foot, which stays the VM's login program
-# (services.cage launches it directly) and geekom's fallback terminal. ghostty is
+# This ADDS ghostty; geekom keeps its fallback terminal. ghostty is
 # gated on `desktop.enable` ALONE (a desktop without a terminal is no desktop);
 # the dconf block below is split by `session` — the GNOME session's keys
 # (hplaptop) and the niri session's look keys (geekom).

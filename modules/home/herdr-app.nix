@@ -9,19 +9,15 @@
 # herdr TUI in herdr.nix (same vendor, separate server, no shared agents).
 #
 # Gate is dev AND desktop: only a host with a real compositor can run a GUI
-# app, and only a dev host wants it. geekom is the only host with both; the VM
-# has dev but its cage kiosk has no compositor, hplaptop has desktop but no dev.
+# app, and only a dev host wants it. geekom is the only host with both; hplaptop
+# has desktop but no dev.
 #
 # This module owns only YOUR files. The app writes docs, shipped layouts/mods,
 # state and sockets into ~/.config/herdr-app itself, so the three mod folders
 # and the theme are linked per file and never as a whole directory.
 let
-  herdrApp = pkgs.callPackage ./herdr-app-prebuilt.nix {
-    system = pkgs.stdenv.hostPlatform.system;
-  };
-  herdrCore = pkgs.callPackage ./herdr-core-prebuilt.nix {
-    system = pkgs.stdenv.hostPlatform.system;
-  };
+  herdrApp = pkgs.callPackage ./herdr-app-prebuilt.nix { };
+  herdrCore = pkgs.callPackage ./herdr-core-prebuilt.nix { };
 in
 lib.mkIf (osConfig.local.dev.enable && osConfig.local.desktop.enable) {
   home.packages = [

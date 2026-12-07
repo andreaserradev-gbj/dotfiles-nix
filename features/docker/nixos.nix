@@ -1,6 +1,6 @@
 # The docker seam. Imported by EVERY host through commonModules, but wholly
-# inert unless the host sets `local.docker.enable`. The VM leaves it off: it is
-# a cage+foot kiosk on a software renderer, not a machine anything is built on.
+# inert unless the host sets `local.docker.enable`. hplaptop leaves it off: it is
+# someone else's machine, not a box anything is built on.
 # `local.*` is this repo's own option namespace; nothing upstream owns it.
 {
   config,

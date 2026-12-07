@@ -1,7 +1,7 @@
 # The desktop seam: imported by every host through commonModules, but wholly
-# inert unless the host sets `local.desktop.enable`. The VM leaves it off — it
-# runs a cage+foot kiosk on a software renderer and must not grow a GDM.
-# `local.*` is this repo's own option namespace; nothing upstream owns it.
+# inert unless the host sets `local.desktop.enable`. hplaptop (GNOME) and geekom
+# (niri) both turn it on. `local.*` is this repo's own option namespace; nothing
+# upstream owns it.
 {
   config,
   lib,

@@ -4,7 +4,6 @@
   fetchFromGitHub,
   fetchurl,
   bun,
-  system,
 }:
 # Ovis (devswha/ovis) — the herdr web/phone client — built from the pinned tag
 # into the plugin directory `herdr plugin link` points at. Same shape as
@@ -42,23 +41,17 @@ let
     hash = pins.source;
   };
 
-  arch =
-    {
-      x86_64-linux = "x64";
-      aarch64-linux = "arm64";
-    }
-    .${system} or (throw "ovis-prebuilt: unsupported system ${system}");
+  # The FOD pins the target arch explicitly, so the tree is the same whichever
+  # machine builds it.
+  arch = "x64";
 
   # From the pin, like the source and both trees: `nfb` writes it, and a hash
   # nothing reads would make a bump look applied while the build fetched the
   # previous sidecar.
-  ptyHostHash = pins.ptyHost.${system} or (throw "ovis-prebuilt: unsupported system ${system}");
+  ptyHostHash = pins.ptyHost."x86_64-linux";
 
-  # Both trees are installed for the TARGET arch, never the builder's: `--os`
-  # and `--cpu` make an aarch64 tree resolvable on an x86_64 host and vice
-  # versa, so a host that cannot execute the other arch can still build it.
-  # The pair is a no-op for a native install (measured: same hash with and
-  # without the flags on x86_64).
+  # Both trees are installed for x86_64-linux explicitly, never the builder's
+  # arch: the Mac is aarch64-darwin and can still evaluate a host's closure.
   installDeps =
     {
       outputHash,
@@ -113,9 +106,9 @@ let
       '';
     };
 
-  devTree = installDeps { outputHash = pins.nodeModulesDev.${system}; };
+  devTree = installDeps { outputHash = pins.nodeModulesDev."x86_64-linux"; };
   prodTree = installDeps {
-    outputHash = pins.nodeModulesProd.${system};
+    outputHash = pins.nodeModulesProd."x86_64-linux";
     production = true;
   };
 
@@ -310,9 +303,6 @@ stdenvNoCC.mkDerivation {
     description = "Ovis — browser and phone client for herdr (built from source)";
     homepage = "https://github.com/devswha/ovis";
     license = lib.licenses.mit;
-    platforms = [
-      "x86_64-linux"
-      "aarch64-linux"
-    ];
+    platforms = [ "x86_64-linux" ];
   };
 }

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # bootstrap.sh — one-command fresh install of any host defined in this flake.
 #
-# Boot the NixOS 26.05 minimal ISO for the TARGET's architecture, then:
+# Boot the NixOS 26.05 minimal ISO on the target machine, then:
 #   curl -fsSL https://raw.githubusercontent.com/andreaserradev-gbj/dotfiles-nix/main/bootstrap.sh | sudo bash -s -- <host>
 #
-# `<host>` must be one of `nixos`, `geekom`, `hplaptop`. The `-s --` is
+# `<host>` must be one of `geekom`, `hplaptop`. The `-s --` is
 # load-bearing: without it bash reads <host> as a script filename and exits 127.
 set -euo pipefail
 export NIX_CONFIG="experimental-features = nix-command flakes"
@@ -28,15 +28,13 @@ fi
 HOST="$1"
 
 # Host flake-attr -> host directory + the unknown-host guard, in one place; keep
-# in step with flake.nix. The names differ for the VM only: attr `nixos` (matches
-# networking.hostName, what `nh` resolves against), directory hosts/vm.
+# in step with flake.nix.
 case "$HOST" in
-  nixos) HOST_DIR="vm" ;;
   geekom) HOST_DIR="geekom" ;;
   hplaptop) HOST_DIR="hplaptop" ;;
   *)
     echo "!! Unknown host: '$HOST'" >&2
-    echo "   Known hosts: nixos geekom hplaptop" >&2
+    echo "   Known hosts: geekom hplaptop" >&2
     exit 1
     ;;
 esac
@@ -112,6 +110,6 @@ nixos-install --flake "$FLAKE" --no-root-passwd
 
 echo ""
 echo ">>> Install complete."
-echo "    1. Detach the install medium (UTM: Drive -> eject; hardware: unplug the USB)."
+echo "    1. Detach the install medium (unplug the USB)."
 echo "    2. reboot"
 echo "    Then SSH in with your key. Console session is whatever hosts/${HOST_DIR}/ configures."

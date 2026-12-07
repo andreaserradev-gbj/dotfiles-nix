@@ -8,9 +8,9 @@
 # agy — Google Antigravity (CLI + IDE), adopted per doc/adopting-tools.md.
 #
 # Gate is dev AND desktop, the same pair herdr-app.nix uses: geekom is the only
-# host with both (the VM has no compositor, hplaptop has no dev tooling). The CLI
-# rides the same gate as the IDE on purpose — one host, one sign-in, and the VM
-# never gets a subscription-bound binary it exists to test around.
+# host with both (hplaptop has desktop but no dev tooling). The CLI rides the
+# same gate as the IDE on purpose — one host, one sign-in, and hplaptop never
+# gets a subscription-bound binary it has no use for.
 #
 # Both packages are unfree, come from the unstable pin, and are installed
 # UNMODIFIED: Google's terms permit the harness through its supported

@@ -26,7 +26,6 @@ let
 
   ovisPlugin = pkgs.callPackage ./ovis-prebuilt.nix {
     inherit bun;
-    system = pkgs.stdenv.hostPlatform.system;
   };
 in
 lib.mkIf osConfig.local.dev.enable {
@@ -34,9 +33,7 @@ lib.mkIf osConfig.local.dev.enable {
   # `home.packages` entry: there is no binary to put on PATH, the artifact is the
   # directory itself.
   home.activation.linkHerdrOvis = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-    $DRY_RUN_CMD ${
-      pkgs.callPackage ./herdr-prebuilt.nix { system = pkgs.stdenv.hostPlatform.system; }
-    }/bin/herdr plugin link ${ovisPlugin}
+    $DRY_RUN_CMD ${pkgs.callPackage ./herdr-prebuilt.nix { }}/bin/herdr plugin link ${ovisPlugin}
   '';
 
   # Non-secret settings, verbatim from the repo (config/ovis/env), symlinked into

@@ -13,9 +13,7 @@ let
   # the settings below. The version of record is the tag in
   # modules/home/tool-pins.json, which `nfb` bumps together with this. The
   # prebuilt binary needs nix-ld (dev-gated, features/dev/nixos.nix).
-  ompPkg = pkgs.callPackage ./omp-prebuilt.nix {
-    system = pkgs.stdenv.hostPlatform.system;
-  };
+  ompPkg = pkgs.callPackage ./omp-prebuilt.nix { };
 
   # One list, two layers (the PI_CONFIG_FILES overlay below): they cannot drift.
   #

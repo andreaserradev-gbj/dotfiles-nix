@@ -1,6 +1,6 @@
 # The gaming seam. Imported by EVERY host through commonModules, but wholly
-# inert unless the host sets `local.gaming.enable`. The VM leaves it off: it
-# runs a cage+foot kiosk on a software renderer and has no GPU to game on.
+# inert unless the host sets `local.gaming.enable`. hplaptop leaves it off: it
+# has no GPU to game on.
 # `local.*` is this repo's own option namespace; nothing upstream owns it.
 {
   config,

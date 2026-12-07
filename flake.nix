@@ -64,13 +64,12 @@
       # builds there.
       forAllSystems = nixpkgs.lib.genAttrs [
         "x86_64-linux"
-        "aarch64-linux"
         "aarch64-darwin"
       ];
 
       # Shared by every host; host-specific configuration (hostName, stateVersion,
       # hardware, display stack) lives in hosts/<host>/. A plain list rather than
-      # a mkSystem helper: at three hosts with no builder divergence the helper
+      # a mkSystem helper: at two hosts with no builder divergence the helper
       # would be indirection for ~10 saved lines.
       #
       # Every seam module is here, including the ones only one host switches on,
@@ -138,17 +137,6 @@
       # does not move. The rule: reference `unstablePkgs` from a host file, or
       # from a shared module ONLY behind the dev gate — never from shared code
       # that every host evaluates unconditionally.
-      nixosConfigurations.nixos = nixpkgs.lib.nixosSystem {
-        system = "aarch64-linux";
-        specialArgs = {
-          user = users.nixos;
-          unstablePkgs = nixpkgs-unstable.legacyPackages.aarch64-linux;
-        };
-        modules = commonModules ++ [
-          ./hosts/vm
-        ];
-      };
-
       nixosConfigurations.geekom = nixpkgs.lib.nixosSystem {
         system = "x86_64-linux";
         specialArgs = {

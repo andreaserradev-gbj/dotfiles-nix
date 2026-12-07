@@ -2,7 +2,6 @@
   lib,
   stdenvNoCC,
   fetchurl,
-  system,
   manifestSrc,
 }:
 # reviewr (persiyanov/herdr-reviewr) from upstream's prebuilt release tarballs,
@@ -25,17 +24,10 @@
 let
   pins = (builtins.fromJSON (builtins.readFile ./tool-pins.json))."herdr-reviewr";
   version = pins.version;
-  srcs = {
-    x86_64-linux = {
-      url = "https://github.com/persiyanov/herdr-reviewr/releases/download/v${version}/herdr-reviewr-x86_64-unknown-linux-musl.tar.gz";
-      hash = pins."x86_64-linux";
-    };
-    aarch64-linux = {
-      url = "https://github.com/persiyanov/herdr-reviewr/releases/download/v${version}/herdr-reviewr-aarch64-unknown-linux-musl.tar.gz";
-      hash = pins."aarch64-linux";
-    };
+  src = {
+    url = "https://github.com/persiyanov/herdr-reviewr/releases/download/v${version}/herdr-reviewr-x86_64-unknown-linux-musl.tar.gz";
+    hash = pins."x86_64-linux";
   };
-  src = srcs.${system} or (throw "herdr-reviewr-prebuilt: unsupported system ${system}");
 in
 stdenvNoCC.mkDerivation {
   pname = "herdr-reviewr-plugin";
@@ -66,10 +58,7 @@ stdenvNoCC.mkDerivation {
     description = "reviewr herdr plugin (upstream prebuilt binary + vendored manifest)";
     homepage = "https://github.com/persiyanov/herdr-reviewr";
     license = lib.licenses.mit;
-    platforms = [
-      "x86_64-linux"
-      "aarch64-linux"
-    ];
+    platforms = [ "x86_64-linux" ];
     sourceProvenance = with lib.sourceTypes; [ binaryNativeCode ];
   };
 }

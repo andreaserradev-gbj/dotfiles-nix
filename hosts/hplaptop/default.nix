@@ -15,7 +15,7 @@
 
   networking.hostName = "hplaptop";
 
-  # NVRAM writes are safe and wanted on real UEFI hardware; the VM sets this false.
+  # NVRAM writes are safe and wanted on real UEFI hardware.
   boot.loader.efi.canTouchEfiVariables = true;
 
   # 20s rather than the 5s default: this boot menu is the only recovery path (no
@@ -60,7 +60,7 @@
   # user.nix — lid behaviour and battery thresholds go here too.
   networking.networkmanager.wifi.powersave = lib.mkForce true;
 
-  # Firmware updates through the LVFS; the VM has no real firmware to update.
+  # Firmware updates through the LVFS.
   services.fwupd.enable = true;
 
   # Suspend works here and stays UNMASKED (verified on-site;
