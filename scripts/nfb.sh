@@ -1,16 +1,11 @@
 #!/usr/bin/env bash
-# nfb.sh — bump the pinned upstream tools (omp, herdr, herdr-reviewr, ovis,
-# herdr-app, herdr-core) to their latest release: modules/home/tool-pins.json
-# (version + the x86_64-linux hash), the matching `?ref=` in flake.nix for the
-# tools that have a flake input, each tool's vendored assets, then re-lock just
-# those inputs. TTY-interactive by design
-# — the git diff is the review surface — and with no TTY the bump loop reports
-# and writes nothing. It never runs the full `nix flake update`: that stays `nfu`'s job.
-#
-# ovis is the one source build, so its bump is PROVEN before it is recorded:
-# nfb builds the plugin derivation this host's system closure holds, and its
-# gates — the runtime allowlist, the shipped tree, the manifest rewrite — fail
-# here, at the prompt, rather than in nrp after "applied" was printed.
+# nfb.sh — bump the pinned upstream tools (omp, herdr, herdr-app, herdr-core) to
+# their latest release: modules/home/tool-pins.json (version + the x86_64-linux
+# hash), the matching `?ref=` in flake.nix for the tools that have a flake input,
+# each tool's vendored assets, then re-lock just those inputs. TTY-interactive by
+# design — the git diff is the review surface — and with no TTY the bump loop
+# reports and writes nothing. It never runs the full `nix flake update`: that
+# stays `nfu`'s job.
 #
 # The `?ref=` must stay a LITERAL in flake.nix, which is why this script rewrites
 # it instead of Nix deriving it from tool-pins.json (owner of that rule: the omp
@@ -23,48 +18,31 @@ set -euo pipefail
 
 usage() {
   cat <<'EOF'
-nfb — bump the pinned tools (omp, herdr, herdr-reviewr, ovis, herdr-app,
-herdr-core) to their latest upstream release.
+nfb — bump the pinned tools (omp, herdr, herdr-app, herdr-core) to their latest
+upstream release.
 
-usage: nfb.sh [--help] [--verify-ovis-hashes] [--write-ovis-hashes]
+usage: nfb.sh [--help]
 
 For each tool in turn: reports whether a newer release exists and, on a TTY,
 asks before writing. A bump updates modules/home/tool-pins.json (version + the
-x86_64-linux hash), re-vendors each tool's vendored assets (herdr's agent asset,
-reviewr's plugin manifest, ovis's plugin manifest), and — for the tools with a
-flake input (omp) — rewrites the `?ref=` in flake.nix and re-locks that input.
-Without a TTY it only reports.
+x86_64-linux hash), re-vendors each tool's vendored assets (herdr's agent
+asset), and — for the tool with a flake input (omp) — rewrites the `?ref=` in
+flake.nix and re-locks that input. Without a TTY it only reports.
 
 herdr-app and herdr-core come from releases.herdr.dev manifests, not the GitHub
 API, and carry an EXTRA relationship: the app refuses to run against a core
 older than its `core_min`. The core is bumped first, and the app's bump is
 refused when its `core_min` is newer than the core that would be pinned.
-
-ovis is the one source build: besides the PTY-host asset it records the source
-tree's hash and two dependency trees, which costs two bun installs. Its vendored
-manifest is rewritten by the derivation, so the copy in config/ovis/ stays the
-pristine upstream file.
-
---verify-ovis-hashes re-measures ovis's committed hashes and compares them with
-tool-pins.json, then exits: no API call, no prompt, no write. The bump path
-reaches that measurement only when a newer tag exists and the user answers y.
-
---write-ovis-hashes runs the same measurement for the PINNED tag and writes it
-to tool-pins.json, then builds the plugin like a bump. It is the step after a
-bump's build failed.
 EOF
 }
 
-verify_ovis=0
-write_ovis=0
 case "${1:-}" in
   --help | -h)
     usage
     exit 0
     ;;
-  --verify-ovis-hashes) verify_ovis=1 ;;
-  --write-ovis-hashes) write_ovis=1 ;;
-  "") ;;
+  "")
+    ;;
   *)
     usage >&2
     exit 2
@@ -90,27 +68,28 @@ flake_file="flake.nix"
   exit 1
 }
 
+# One scratch directory for every temp file this run makes, removed on ANY exit
+# path — a fail inside a loop leaves no pins file, no half-fetched asset and no
+# dependency tree behind. `mktemp -p "$tmpdir"` is how the helpers below place
+# theirs; nothing else may call bare `mktemp`.
+tmpdir="$(mktemp -d)"
+trap 'rm -rf "$tmpdir"' EXIT
+
 # Tool table. Order matters only for the prompts (omp first, the fast-moving one).
-tools=(omp herdr herdr-reviewr ovis)
+tools=(omp herdr)
 declare -A slug=(
   [omp]=can1357/oh-my-pi
   [herdr]=herdrdev/herdr
-  [herdr-reviewr]=persiyanov/herdr-reviewr
-  [ovis]=devswha/ovis
 )
 declare -A asset=(
-  [omp:x86_64-linux]=omp-linux-x64
-  [herdr:x86_64-linux]=herdr-linux-x86_64
-  [herdr-reviewr:x86_64-linux]=herdr-reviewr-x86_64-unknown-linux-musl.tar.gz
-  [ovis:x86_64-linux]=ovis-pty-sidecar-linux-x64
+  [omp]=omp-linux-x64
+  [herdr]=herdr-linux-x86_64
 )
 # The subset of tools that also have a flake input whose `?ref=` this script owns.
 # herdr is absent by design: its input was removed (nothing bound it — the package
 # is the prebuilt FOD), so its pin lives only in tool-pins.json and
 # rewrite_ref/relock have nothing to touch for it.
 declare -A flake_input=([omp]=1)
-# x86_64-linux only: both hosts are x86_64, so no per-arch tree is pinned.
-systems=(x86_64-linux)
 
 # Vendored assets, in lockstep with each tool's binary: upstream path at the
 # tag -> this repo's copy -> a guard regex the fetched file must match (catches
@@ -128,18 +107,6 @@ systems=(x86_64-linux)
   herdr_asset_dest=(config/omp/herdr-omp-agent-state.ts)
   herdr_asset_guard=('^// HERDR_INTEGRATION_ID=omp$')
   herdr_asset_marker=('^// HERDR_INTEGRATION_VERSION=')
-  reviewr_asset_up=(herdr-plugin.toml)
-  reviewr_asset_dest=(config/herdr/plugins/reviewr-herdr-plugin.toml)
-  reviewr_asset_guard=('^id = "persiyanov.reviewr"$')
-  reviewr_asset_marker=('^version = ')
-  # The pristine upstream manifest. The derivation rewrites the launcher
-  # commands on the way into the store, so this copy must stay byte-identical
-  # to the tag — rewriting it here too would hide an upstream change to that
-  # launcher.
-  ovis_asset_up=(herdr-plugin.toml)
-  ovis_asset_dest=(config/ovis/ovis-herdr-plugin.toml)
-  ovis_asset_guard=('^id = "devswha.ovis"$')
-  ovis_asset_marker=('^version = ')
 }
 
 # The Mac is aarch64-darwin: it edits the repo but builds no host, so the asset
@@ -193,27 +160,33 @@ relock() {
   git add -- flake.lock
 }
 
+# applied_status TOOL — what a write of that tool actually touched, said once so
+# the prompt output never claims a re-lock for a pin-only tool.
+applied_status() {
+  if [ -n "${flake_input[$1]:-}" ]; then
+    printf 'pin file + flake.nix ref + flake.lock re-locked'
+  else
+    printf 'pin file only: no flake.nix ref, no lock'
+  fi
+}
+
 # tool_has_vendored_assets TOOL — true when that tool declares vendored assets.
 tool_has_vendored_assets() {
   declare -p "${1}_asset_up" >/dev/null 2>&1
 }
 
-# fetch_vendored_assets TOOL TAG — fetch + validate each vendored asset to a
-# temp file, appending the paths to the global tmp_assets. Nothing in the repo
+# fetch_vendored_assets TOOL TAG — fetch + validate each vendored asset into the
+# scratch dir, appending the paths to the global tmp_assets. Nothing in the repo
 # is written here, so a failure leaves the tool's bump wholly unwritten.
 fetch_vendored_assets() {
   local -n ups="$1_asset_up" guards="$1_asset_guard"
   local tool="$1" tag="$2" i tmp
   for i in "${!ups[@]}"; do
-    tmp="$(mktemp)"
-    wget -qO "$tmp" "https://raw.githubusercontent.com/${slug[$tool]}/${tag}/${ups[$i]}" || {
-      rm -f "$tmp"
+    tmp="$(mktemp -p "$tmpdir")"
+    wget -qO "$tmp" "https://raw.githubusercontent.com/${slug[$tool]}/${tag}/${ups[$i]}" ||
       fail "$tool: cannot fetch ${ups[$i]} at ${tag} — nothing written"
-    }
-    grep -qE -- "${guards[$i]}" "$tmp" || {
-      rm -f "$tmp"
+    grep -qE -- "${guards[$i]}" "$tmp" ||
       fail "$tool: ${ups[$i]} does not match guard ${guards[$i]} — nothing written"
-    }
     tmp_assets+=("$tmp")
   done
 }
@@ -236,128 +209,7 @@ write_vendored_assets() {
       cp "$tmp" "$dest"
       printf '   %s: re-vendored (%s -> %s)\n' "$dest" "${old:-<absent>}" "${new:-<absent>}"
     fi
-    rm -f "$tmp"
   done
-}
-
-# ovis_dep_hashes TAG — print the source hash, the dev-tree hash and the prod-tree
-# hash, in one `sha256-…` line each, space separated.
-#
-# The source hash comes from the GitHub archive, which `fetchFromGitHub` also
-# uses: archive/refs/tags/<tag>.tar.gz and archive/<tag>.tar.gz yield the same
-# tree (verified for v0.4.18), so this matches what the derivation will fetch.
-#
-# The two dependency trees are the FODs' outputs, so they are computed the way
-# the FODs compute them: a frozen `bun install` with HOME and the cache inside a
-# scratch dir. `--cpu` pins the target arch, so the tree is the same whichever
-# machine runs nfb (the Mac is aarch64-darwin).
-ovis_dep_hashes() {
-  local tag="$1" tmp src src_tree dev prod bun cpu=x64
-  # bun from the flake's unstable tree, not PATH: it is not installed on the dev
-  # hosts (the derivation supplies it), and a 1.3.x from PATH is rejected by
-  # upstream's preflight. Resolved through the flake so this uses the same bun
-  # the build will.
-  bun="$(nix build --no-link --print-out-paths --impure --expr \
-    "let f = builtins.getFlake \"path:$repo_root\"; in f.inputs.nixpkgs-unstable.legacyPackages.${host_system:-x86_64-linux}.bun" \
-    2>/dev/null)/bin/bun"
-  [ -x "$bun" ] || fail "ovis: cannot resolve bun from the flake — nothing written"
-
-  tmp="$(mktemp -d)"
-  if ! wget -qO "$tmp/src.tar.gz" "https://github.com/${slug[ovis]}/archive/${tag}.tar.gz"; then
-    rm -rf "$tmp"
-    fail "ovis: cannot fetch the source archive for ${tag} — nothing written"
-  fi
-  tar xzf "$tmp/src.tar.gz" -C "$tmp"
-  src_tree="$tmp/ovis-${tag#v}"
-  [ -d "$src_tree" ] || fail "ovis: ${tag} archive has no ovis-${tag#v} directory"
-  src="$(nix hash path "$src_tree")" || fail "ovis: cannot hash the source tree for $tag"
-
-  # HOME and the cache live in the scratch dir, exactly as in the FOD, so a
-  # warm cache in the user's HOME cannot change the hash the FOD will produce.
-  mkdir -p "$tmp/dev"
-  cp "$src_tree"/{bun.lock,package.json} "$tmp/dev/"
-  cp -r "$src_tree/patches" "$tmp/dev/"
-
-  # dev: the whole lock, frozen. --ignore-scripts is enough here: no package in
-  # the lock declares a lifecycle script (counted 0).
-  #
-  # Captured from a subshell's stdout, not assigned inside it: a subshell's
-  # variables die with it.
-  dev="$(cd "$tmp/dev" && HOME="$tmp/dev/.home" BUN_INSTALL_CACHE_DIR="$tmp/dev/.cache" \
-    "$bun" install --frozen-lockfile --ignore-scripts --os=linux --cpu="$cpu" >/dev/null 2>&1 \
-    && nix hash path node_modules)" ||
-    fail "ovis: bun install (dev) failed — nothing written"
-
-  # prod: the allowlist from config/ovis/runtime-deps.json, which the derivation
-  # also reads. Not `--production`: that keeps every runtime dependency.
-  #
-  # bun.lock comes along because the FOD has it (installDeps runs in the source
-  # tree, which carries the lock): without it, a caret range resolves to whatever
-  # the registry publishes now instead of the locked patch, and the pin names a
-  # tree the FOD never builds.
-  mkdir -p "$tmp/prod"
-  cp -r "$tmp/dev/patches" "$tmp/prod/"
-  cp "$src_tree/bun.lock" "$tmp/prod/"
-  jq --slurpfile keep <(jq -c . "$repo_root/config/ovis/runtime-deps.json") \
-    '($keep[0]) as $k
-     | .dependencies |= with_entries(select(.key as $n | $k | index($n)))
-     | del(.devDependencies, .patchedDependencies)' \
-    "$src_tree/package.json" >"$tmp/prod/package.json" ||
-    fail "ovis: cannot write the prod package.json for $sys"
-  prod="$(cd "$tmp/prod" && HOME="$tmp/prod/.home" BUN_INSTALL_CACHE_DIR="$tmp/prod/.cache" \
-    "$bun" install --ignore-scripts --os=linux --cpu="$cpu" >/dev/null 2>&1 \
-    && nix hash path node_modules)" ||
-    fail "ovis: bun install (prod) failed — nothing written"
-
-  rm -rf "$tmp"
-  printf '%s %s %s\n' "$src" "$dev" "$prod"
-}
-
-# ovis_pin_json VER SRC DEV PROD PTY PINS — ovis's entry of the pin table with
-# the measured values, as JSON on stdout. One writer for the bump and the
-# re-measure: the PTY-host hash is the release's on a bump and the table's own on
-# a re-measure.
-ovis_pin_json() {
-  jq --indent 2 \
-    --arg v "$1" --arg src "$2" --arg d "$3" --arg p "$4" --arg x "$5" \
-    '.ovis.version = $v
-     | .ovis.source = $src
-     | .ovis.nodeModulesDev["x86_64-linux"] = $d
-     | .ovis.nodeModulesProd["x86_64-linux"] = $p
-     | .ovis.ptyHost["x86_64-linux"] = $x' \
-    "$6"
-}
-
-# build_ovis_plugin — build the ovis plugin derivation this host's system
-# closure holds. It is looked up in the toplevel's inputs rather than rebuilt
-# from a second copy of ovis.nix's callPackage, so what is proven here is what
-# nrp builds, by construction; and the lookup goes through the flake, so an
-# untracked file fails here exactly as it would there. A host whose closure
-# holds no ovis has nothing to prove. On failure the log's last lines are
-# printed: that is where a gate names what it missed, and vite's asset listing
-# above them is not worth the screen.
-build_ovis_plugin() {
-  local toplevel drv
-  toplevel="$(nix eval --raw ".#nixosConfigurations.$(hostname).config.system.build.toplevel.drvPath")" ||
-    fail "nfb: '$(hostname)' is not a host of this flake — the ovis build cannot be proven here"
-  drv="$(nix path-info --derivation --recursive "$toplevel" | grep -- '-ovis-plugin-[^/]*\.drv$' | head -n 1)"
-  [ -n "$drv" ] || return 0
-  # ^* selects the outputs: a bare .drv path is a valid store path already, so
-  # `nix build <drv>` succeeds having built nothing.
-  nix build --no-link "$drv^*" >/dev/null && return 0
-  printf -- '--- ovis build log, last lines (vite asset listing dropped)\n' >&2
-  nix log "$drv" 2>&1 | grep -vE '^dist/' | tail -n 20 >&2
-  return 1
-}
-
-# prove_ovis TAG — build the pinned plugin; on failure say where the tree stands
-# and what the next step is. 0 when the build holds or this host ships no ovis.
-prove_ovis() {
-  build_ovis_plugin && return 0
-  printf '!! ovis %s is pinned, but its plugin derivation does not build. Fix what the log\n' "$1" >&2
-  printf '!! names (as a rule a package missing from config/ovis/runtime-deps.json), then run:\n' >&2
-  printf '!! nfb --write-ovis-hashes\n' >&2
-  return 1
 }
 
 # ---- manifest-sourced tools: herdr-app / herdr-core ----
@@ -391,7 +243,7 @@ semver_lt() {
 
 # manifest_bump TOOL — report or apply one manifest-sourced bump.
 manifest_bump() {
-  local tool="$1" rel cur new sri sys url hex h fetched tmp_pins core_min pinned_core
+  local tool="$1" rel cur new sri url hex h fetched tmp_pins core_min pinned_core
   rel="$(manifest_latest "$tool")" || {
     printf '!! %s: release manifest request failed\n' "$tool" >&2
     failed=1
@@ -428,27 +280,25 @@ manifest_bump() {
       ;;
   esac
 
-  # x86_64 is resolved BEFORE the write: a manifest missing that target must
+  # Resolved BEFORE the write: a manifest missing the linux-x86_64 target must
   # leave the pin table untouched. The Mac cannot download the asset, so it
   # hashes from the manifest alone (which is what the pin is, either way).
-  for sys in "${systems[@]}"; do
-    url="$(jq -er '.targets."linux-x86_64".url' <<<"$rel")" ||
-      fail "$tool: manifest has no linux-x86_64 target — nothing written"
-    hex="$(jq -er '.targets."linux-x86_64".sha256' <<<"$rel")" ||
-      fail "$tool: manifest has no linux-x86_64 sha256 — nothing written"
-    h="$(nix hash convert --hash-algo sha256 --from base16 --to sri "$hex")" ||
-      fail "$tool: cannot convert the ${sys} hash — nothing written"
-    # Cross-check the manifest against the bytes: unlike a GitHub digest there
-    # is nothing else to corroborate a vendor-hosted manifest.
-    if [ "$sys" = "$host_system" ]; then
-      fetched="$(nix store prefetch-file --json --hash-type sha256 "$url" | jq -r .hash)" ||
-        fail "$tool: cannot fetch ${url} — nothing written"
-      [ "$fetched" = "$h" ] ||
-        fail "$tool: ${sys} manifest hash ${h} != downloaded ${fetched} — nothing written"
-      printf '   %s: verified against the downloaded asset\n' "$sys"
-    fi
-    sri="$h"
-  done
+  url="$(jq -er '.targets."linux-x86_64".url' <<<"$rel")" ||
+    fail "$tool: manifest has no linux-x86_64 target — nothing written"
+  hex="$(jq -er '.targets."linux-x86_64".sha256' <<<"$rel")" ||
+    fail "$tool: manifest has no linux-x86_64 sha256 — nothing written"
+  h="$(nix hash convert --hash-algo sha256 --from base16 --to sri "$hex")" ||
+    fail "$tool: cannot convert the manifest hash — nothing written"
+  # Cross-check the manifest against the bytes: unlike a GitHub digest there is
+  # nothing else to corroborate a vendor-hosted manifest.
+  if [ "$host_system" = "x86_64-linux" ]; then
+    fetched="$(nix store prefetch-file --json --hash-type sha256 "$url" | jq -r .hash)" ||
+      fail "$tool: cannot fetch ${url} — nothing written"
+    [ "$fetched" = "$h" ] ||
+      fail "$tool: manifest hash ${h} != downloaded ${fetched} — nothing written"
+    printf '   x86_64-linux: verified against the downloaded asset\n'
+  fi
+  sri="$h"
 
   # The app refuses a core older than its `core_min` (its setup screen would ask
   # to install one), so a bump that would create that pair is refused here.
@@ -462,7 +312,7 @@ manifest_bump() {
     fi
   fi
 
-  tmp_pins="$(mktemp)"
+  tmp_pins="$(mktemp -p "$tmpdir")"
   if [ "$tool" = herdr-app ]; then
     jq --indent 2 \
       --arg v "$new" --arg x "$sri" --arg m "$core_min" \
@@ -478,49 +328,11 @@ manifest_bump() {
   fi
   mv "$tmp_pins" "$pins_file"
 
-  printf 'nfb: %s %s -> %s applied (pin file only: no flake.nix ref, no lock)\n' \
-    "$tool" "$cur" "$new"
+  printf 'nfb: %s %s -> %s applied (%s)\n' "$tool" "$cur" "$new" "$(applied_status "$tool")"
   git status --short
 }
 
 failed=0
-
-if [ "$verify_ovis" = 1 ] || [ "$write_ovis" = 1 ]; then
-  # The same four values a bump would write, for the pinned tag: compared with
-  # the committed ones, or written in their place. The comparison is what makes
-  # --verify-ovis-hashes a check rather than a print: a mismatch means the
-  # derivation would resolve a different tree than the pin records.
-  vtag="v$(jq -r '.ovis.version' "$pins_file")"
-  vx="$(ovis_dep_hashes "$vtag")" || exit 1
-  read -r vsrc vdev vprod <<<"$vx"
-
-  if [ "$write_ovis" = 1 ]; then
-    tmp_pins="$(mktemp)"
-    ovis_pin_json "${vtag#v}" "$vsrc" "$vdev" "$vprod" \
-      "$(jq -r '.ovis.ptyHost["x86_64-linux"]' "$pins_file")" \
-      "$pins_file" >"$tmp_pins"
-    mv "$tmp_pins" "$pins_file"
-    printf 'nfb: ovis %s hashes re-measured and written\n' "$vtag"
-    prove_ovis "$vtag" || exit 1
-    git status --short
-    exit 0
-  fi
-
-  mismatch=0
-  expect() {
-    local key="$1" got="$2" want="$3"
-    if [ "$got" = "$want" ]; then
-      printf 'ok   %s\n' "$key"
-    else
-      printf 'FAIL %s\n       pinned %s\n       built  %s\n' "$key" "$want" "$got"
-      mismatch=1
-    fi
-  }
-  expect ovis.source "$vsrc" "$(jq -r '.ovis.source' "$pins_file")"
-  expect 'ovis.nodeModulesDev.x86_64-linux' "$vdev" "$(jq -r '.ovis.nodeModulesDev["x86_64-linux"]' "$pins_file")"
-  expect 'ovis.nodeModulesProd.x86_64-linux' "$vprod" "$(jq -r '.ovis.nodeModulesProd["x86_64-linux"]' "$pins_file")"
-  exit "$mismatch"
-fi
 
 # Manifest-sourced tools first, and the core before the app: the app's guard
 # reads the core pin, so the pair has to move in that order. Both run before the
@@ -576,38 +388,25 @@ for tool in "${tools[@]}"; do
       ;;
   esac
 
-  # ---- ovis: three hashes, not one asset hash ----
-  # Its pin carries the PTY-host asset (same shape as the others) plus the source
-  # tree and the two dependency trees. Measured here because no FOD can be
-  # resolved without the hash it would produce.
-  if [ "$tool" = ovis ]; then
-    ovis_x="$(ovis_dep_hashes "$tag")" || fail "ovis: hashing failed — nothing written"
-    read -r ovis_src ovis_dev ovis_prod <<<"$ovis_x"
-  fi
-
   # ---- resolve + verify the asset hash (no writes yet) ----
-  sri=""
-  for sys in "${systems[@]}"; do
-    name="${asset[$tool:$sys]}"
-    if [ -z "$(jq -r --arg n "$name" '[.assets[]|select(.name==$n)][0].name // empty' <<<"$rel")" ]; then
-      fail "$tool: asset ${name} missing from ${tag} — nothing written"
-    fi
-    url="https://github.com/${slug[$tool]}/releases/download/${tag}/${name}"
-    digest="$(jq -r --arg n "$name" '[.assets[]|select(.name==$n)][0].digest // empty' <<<"$rel")"
-    if [ -n "$digest" ]; then
-      h="$(nix hash convert --hash-algo sha256 --from base16 --to sri "${digest#sha256:}")"
-    else
-      printf '   no digest for %s; downloading to hash\n' "$name"
-      h="$(nix store prefetch-file --json --hash-type sha256 "$url" | jq -r .hash)"
-    fi
-    if [ "$sys" = "$host_system" ]; then
-      fetched="$(nix store prefetch-file --json --hash-type sha256 "$url" | jq -r .hash)"
-      [ "$fetched" = "$h" ] ||
-        fail "$tool: ${name} digest ${h} != downloaded ${fetched} — nothing written"
-      printf '   %s: verified against the downloaded asset\n' "$sys"
-    fi
-    sri="$h"
-  done
+  name="${asset[$tool]}"
+  if [ -z "$(jq -r --arg n "$name" '[.assets[]|select(.name==$n)][0].name // empty' <<<"$rel")" ]; then
+    fail "$tool: asset ${name} missing from ${tag} — nothing written"
+  fi
+  url="https://github.com/${slug[$tool]}/releases/download/${tag}/${name}"
+  digest="$(jq -r --arg n "$name" '[.assets[]|select(.name==$n)][0].digest // empty' <<<"$rel")"
+  if [ -n "$digest" ]; then
+    h="$(nix hash convert --hash-algo sha256 --from base16 --to sri "${digest#sha256:}")"
+  else
+    printf '   no digest for %s; downloading to hash\n' "$name"
+    h="$(nix store prefetch-file --json --hash-type sha256 "$url" | jq -r .hash)"
+  fi
+  if [ -n "$host_system" ]; then
+    fetched="$(nix store prefetch-file --json --hash-type sha256 "$url" | jq -r .hash)"
+    [ "$fetched" = "$h" ] ||
+      fail "$tool: ${name} digest ${h} != downloaded ${fetched} — nothing written"
+    printf '   x86_64-linux: verified against the downloaded asset\n'
+  fi
 
   # ---- vendored assets: fetch + validate to temp files, still before any write ----
   tmp_assets=()
@@ -616,16 +415,11 @@ for tool in "${tools[@]}"; do
   fi
 
   # ---- write the pin table, the input ref, then the assets ----
-  tmp_pins="$(mktemp)"
-  if [ "$tool" = ovis ]; then
-    ovis_pin_json "$new" "$ovis_src" "$ovis_dev" "$ovis_prod" "$sri" \
-      "$pins_file" >"$tmp_pins"
-  else
-    jq --indent 2 \
-      --arg t "$tool" --arg v "$new" --arg x "$sri" \
-      '.[$t].version = $v | .[$t]["x86_64-linux"] = $x' \
-      "$pins_file" >"$tmp_pins"
-  fi
+  tmp_pins="$(mktemp -p "$tmpdir")"
+  jq --indent 2 \
+    --arg t "$tool" --arg v "$new" --arg x "$h" \
+    '.[$t].version = $v | .[$t]["x86_64-linux"] = $x' \
+    "$pins_file" >"$tmp_pins"
   mv "$tmp_pins" "$pins_file"
 
   rewrite_ref "$tool" "$tag"
@@ -634,21 +428,10 @@ for tool in "${tools[@]}"; do
     write_vendored_assets "$tool"
   fi
 
-  # ---- ovis: the pin and the manifest are written; prove the tree before
-  # anything records it ----
-  if [ "$tool" = ovis ]; then
-    printf '   building the plugin derivation (its gates run here, not in nrp)\n'
-    prove_ovis "$tag" || {
-      failed=1
-      continue
-    }
-  fi
-
   # ---- re-lock just this input (helper stages first) ----
   relock "$tool" "$tag"
 
-  printf 'nfb: %s %s -> %s applied (pin file + flake.nix ref + flake.lock re-locked)\n' \
-    "$tool" "$cur" "$new"
+  printf 'nfb: %s %s -> %s applied (%s)\n' "$tool" "$cur" "$new" "$(applied_status "$tool")"
   git status --short
   if [ "$tool" = herdr ]; then
     printf '!! manual: npx skills add herdrdev/herdr --skill herdr -g   (the herdr skill is npx-managed, not vendored)\n'

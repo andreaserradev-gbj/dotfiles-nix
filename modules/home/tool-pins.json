@@ -15,22 +15,5 @@
   "herdr-core": {
     "version": "0.1.23",
     "x86_64-linux": "sha256-wneaGD2NrlGD4Io0krf8sk6V1domOGQoNlqISpwCBm0="
-  },
-  "herdr-reviewr": {
-    "version": "0.52.2",
-    "x86_64-linux": "sha256-a12Gizo95hMLl9x2f3pWJVeCxpJZ0yBPtWgoCQmRwtM="
-  },
-  "ovis": {
-    "version": "0.5.15",
-    "source": "sha256-Adp867K5Oq8Oj9peNYTr+K2qwSTvEfdFiSxgFO5ozo8=",
-    "nodeModulesDev": {
-      "x86_64-linux": "sha256-ROYzwjzx7xV+f0r8QvLYOStTkl/qS2tFWKWkJuc6eu8="
-    },
-    "nodeModulesProd": {
-      "x86_64-linux": "sha256-OtRdnJWJlpymVcx0Adob2ggAtkQ0BXvOYVoFGbHZFAM="
-    },
-    "ptyHost": {
-      "x86_64-linux": "sha256-iz44pu9SLWFG02Ooj7XC6pKh9MmtnOTf43gTGSWD9/U="
-    }
   }
 }
