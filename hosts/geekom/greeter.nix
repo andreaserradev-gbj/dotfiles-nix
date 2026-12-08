@@ -2,20 +2,15 @@
 # usb-mouse-recovery.nix — hplaptop keeps GDM and must not see greetd. The
 # session option that dropped GDM lives in features/desktop/nixos.nix.
 #
-# noctalia-greeter bundles its own compositor, so this file is hand-wired: an
-# upstream NixOS module exists but is not adopted, and greeter.toml is delivered
-# the same way that module does it — a systemd.tmpfiles symlink, not a file copy
-# — so /var/lib/noctalia-greeter keeps working exactly like an upstream install:
-# greeter.toml declarative (Nix-owned), sync.toml written by the appearance sync
-# from the session (polkit action org.noctalia.greeter.apply-appearance ships
-# with the package; admin = wheel).
+# The greeter comes from `services.displayManager.noctalia-greeter`, which owns
+# greetd, accounts-daemon, the polkit action and the greeter.toml symlink into
+# /var/lib/noctalia-greeter; this file supplies the settings and the boot-time
+# wallpaper staging the module has no opinion about. sync.toml (appearance
+# sync state from the session) is runtime-written, never Nix-owned.
 #
-# The greeter's theme default is declarative in greeter.toml below
-# ([appearance]); Sync's runtime keys (palette, font) layer on top in
-# sync.toml. The wallpaper, though, must live in the greeter's own directory:
-# per upstream docs the [appearance.wallpaper] path is read by the `greeter`
-# account, which cannot see the user's 0700 home — a Nix-run tmpfiles copy
-# stages it (same model as Sync's own `wallpaper*` staging, but declarative).
+# The wallpaper must live in the greeter's own directory: per upstream docs the
+# [appearance.wallpaper] path is read by the `greeter` account, which cannot see
+# the user's 0700 home.
 # regreet was removed with the theme trial (static-image polish was tried
 # first and rejected on the real panel).
 {
@@ -26,8 +21,6 @@
 }:
 
 {
-  services.greetd.enable = true;
-
   # Boot and handoff polish for the graphical path: without a splash, the
   # kernel/systemd console text sits in the tty1 buffer and shows through for
   # ~1 s between the greeter exiting and niri's first frame (greetd owns
@@ -71,55 +64,60 @@
   systemd.services.plymouth-halt.wantedBy = lib.mkForce [ ];
   systemd.services.plymouth-poweroff.wantedBy = lib.mkForce [ ];
 
-  # Password auth — a daily workstation with sops secrets and SSH keys on
-  # disk. No `initial_session`: nothing autologins. `pkgs.noctalia-greeter` is
-  # the unstable build via the host overlay (hosts/geekom/default.nix), so this
-  # command, the package list and the build-time checks agree.
-  services.greetd.settings.default_session.command = "${lib.getExe pkgs.noctalia-greeter}";
-
-  # The greeter user list comes from AccountsService (D-Bus), which regreet's
-  # module used to enable implicitly — now explicit. accountsservice on the
-  # system bus confirmed by services.dbus.packages.
-  services.accounts-daemon.enable = true;
-
-  # The greeter must apply [appearance.wallpaper] under a builtin scheme like
-  # Catppuccin, not only under a fully-populated Synced one; older builds
-  # discarded it there. The overlay in default.nix is what guarantees the
-  # build with the fix.
+  # Password auth only: a daily workstation with sops secrets and SSH keys on
+  # disk. `passwordlessSyncUsers` keeps its empty default, so the appearance
+  # sync authenticates as an admin instead of the logged-in user.
   #
-  # Keyboard: the session reads its layout from systemd-localed
-  # (features/desktop/nixos.nix sets it from `user.keyboardLayout`, defaulting
-  # to "us"); this compositor reads ITS OWN keymap from greeter.toml, so the
-  # layout below is the same value or the password keys differ between the
-  # greeter and the session. numlock matches config/niri/config.kdl.
-  # `r`+`C` re-stage the wallpaper on every boot (tmpfiles-setup runs with
-  # --create --remove, so `C` alone would never overwrite): the file is
-  # user-managed — same path config/noctalia/config.toml points the session
-  # at — and a copy is the only form the greeter account can read.
-  environment.etc."tmpfiles.d/10-noctalia-greeter.conf".text = ''
-    d     /var/lib/noctalia-greeter                       0750 greeter greeter - -
-    r     /var/lib/noctalia-greeter/wallpaper-declarative.jpg  -    -       -       - -
-    C     /var/lib/noctalia-greeter/wallpaper-declarative.jpg  0644 greeter greeter - ${user.homeDirectory}/Pictures/Wallpapers/3d-render-bloom-3840x2160-27150.jpg
-    L+    /var/lib/noctalia-greeter/greeter.toml          -    -       -       - ${pkgs.writeText "noctalia-greeter-greeter.toml" ''
-      # declarative; UI and Sync never write this — sync.toml holds runtime keys
-      [keyboard]
-      layout = "${user.keyboardLayout or "us"}"
-      numlock = true
-      # Builtin Catppuccin theme + declarative wallpaper; the absolute path
-      # points at the staged copy from the `C` rule above — never the user's
-      # home, which the greeter account cannot read (0700).
-      [appearance]
-      scheme = "Catppuccin"
-      theme_mode = "dark"
-      [appearance.wallpaper]
-      path = "/var/lib/noctalia-greeter/wallpaper-declarative.jpg"
-      fill_mode = "crop"
-      [output]
-      # Same panel and scale as the user session, so the handoff does not
-      # rescale the display. The name is the greeter's stable identifier
-      # (`noctalia-greeter outputs --details`).
-      name = "PNP(BNQ) - BenQ PD3220U - HDMI-A-1"
-      scale = 1.25
-    ''}
-  '';
+  # Boot-time wallpaper staging, split across two settings names because the
+  # type keys inside ONE path sort alphabetically — `C` would run before `r`
+  # and copy the file it was about to delete. The names also order against the
+  # module's own `10-noctalia-greeter` directory rule, which must create
+  # /var/lib/noctalia-greeter first. Re-staged on every boot rather than once:
+  # the source is the user's file and this is the only form the `greeter`
+  # account, which cannot read a 0700 home, can serve.
+  systemd.tmpfiles.settings."11-noctalia-greeter-wallpaper-remove" = {
+    "/var/lib/noctalia-greeter/wallpaper-declarative.jpg".r = { };
+  };
+  systemd.tmpfiles.settings."12-noctalia-greeter-wallpaper" = {
+    "/var/lib/noctalia-greeter/wallpaper-declarative.jpg".C = {
+      mode = "0644";
+      user = "greeter";
+      group = "greeter";
+      argument = "${user.homeDirectory}/Pictures/Wallpapers/3d-render-bloom-3840x2160-27150.jpg";
+    };
+  };
+
+  # The greeter's own keymap: the session reads its layout from
+  # systemd-localed (features/desktop/nixos.nix, from `user.keyboardLayout`),
+  # but this compositor parses its own greeter.toml, so the value must match or
+  # the password keys differ between the greeter and the session. numlock
+  # matches config/niri/config.kdl. The wallpaper path is the staged copy
+  # above, never the user's home.
+  services.displayManager.noctalia-greeter = {
+    enable = true;
+    settings = {
+      keyboard = {
+        layout = user.keyboardLayout or "us";
+        numlock = true;
+      };
+      appearance = {
+        # A builtin scheme on purpose: the wallpaper must survive it, which is
+        # why this greeter needs a build that applies [appearance.wallpaper]
+        # outside a fully-populated Synced scheme.
+        scheme = "Catppuccin";
+        theme_mode = "dark";
+        wallpaper = {
+          path = "/var/lib/noctalia-greeter/wallpaper-declarative.jpg";
+          fill_mode = "crop";
+        };
+      };
+      output = {
+        # Same panel and scale as the user session, so the handoff does not
+        # rescale the display. The name is the greeter's stable identifier
+        # (`noctalia-greeter outputs --details`).
+        name = "PNP(BNQ) - BenQ PD3220U - HDMI-A-1";
+        scale = 1.25;
+      };
+    };
+  };
 }
