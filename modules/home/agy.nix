@@ -5,14 +5,14 @@
   unstablePkgs,
   ...
 }:
-# agy — Google Antigravity (CLI + IDE), adopted per doc/adopting-tools.md.
+# agy — Google Antigravity (CLI + App + IDE), adopted per doc/adopting-tools.md.
 #
 # Gate is dev AND desktop, the same pair herdr-app.nix uses: geekom is the only
 # host with both (hplaptop has desktop but no dev tooling). The CLI rides the
 # same gate as the IDE on purpose — one host, one sign-in, and hplaptop never
 # gets a subscription-bound binary it has no use for.
 #
-# Both packages are unfree, come from the unstable pin, and are installed
+# All three packages are unfree, come from the unstable pin, and are installed
 # UNMODIFIED: Google's terms permit the harness through its supported
 # interfaces and prohibit modifying or bypassing it (doc/agy.md, "Policy").
 # Never patch, wrap or script agy.
@@ -26,6 +26,7 @@ let
   # is a package SET, not a nixosSystem.
   denied = [
     "antigravity-cli"
+    "antigravity-hub"
     "antigravity-ide"
   ];
   agyPkgs = import unstablePkgs.path {
@@ -82,6 +83,7 @@ in
 lib.mkIf (osConfig.local.dev.enable && osConfig.local.desktop.enable) {
   home.packages = [
     agyPkgs.antigravity-cli
+    agyPkgs.antigravity-hub
     agyPkgs.antigravity-ide
     # The context7 MCP server as agy reaches it. Installed here (not in its own
     # module) so the handshake is testable without agy: the wrapper reads the

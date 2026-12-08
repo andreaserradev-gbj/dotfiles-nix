@@ -329,16 +329,17 @@ Adopted for two packages so far:
   [doc/local-llm.md](local-llm.md)). The older caution against pulling ollama
   from unstable mid-cycle was written without measurements and is superseded by
   that doc.
-- `agy` on geekom ([modules/home/agy.nix](../modules/home/agy.nix)), CLI and IDE
-  together: the stable branch trails it — `antigravity-cli` 1.5.13 against
-  unstable's 1.5.21, the version adopted and recorded in
-  [doc/agy.md](agy.md) — while `antigravity-ide` is 2.9.0 on both.
-  Both are gated behind `local.dev.enable && local.desktop.enable`: the gate is
-  the blast-radius control, since `agy` is subscription-bound and useless on
-  hplaptop. They are unfree and installed unmodified (Google's terms permit the
-  harness only through its supported interfaces); the module re-imports the
-  unstable tree with a local `allowUnfreePredicate` so the stable tree's
-  allow-list stays untouched and other unstable consumers do not move
+- `agy` on geekom ([modules/home/agy.nix](../modules/home/agy.nix)), CLI, App
+  (`antigravity-hub` 2.32.1), and IDE together: the stable branch trails it —
+  `antigravity-cli` 1.5.13 against unstable's 1.5.21, the version adopted and
+  recorded in [doc/agy.md](agy.md) — while `antigravity-hub` (2.32.1) and
+  `antigravity-ide` (2.9.0) match on both. All three are gated behind
+  `local.dev.enable && local.desktop.enable`: the gate is the blast-radius
+  control, since `agy` is subscription-bound and useless on hplaptop. They are
+  unfree and installed unmodified (Google's terms permit the harness only
+  through its supported interfaces); the module re-imports the unstable tree
+  with a local `allowUnfreePredicate` so the stable tree's allow-list stays
+  untouched and other unstable consumers do not move
   ([doc/agy.md](agy.md), "Policy").
 
 For any NEW tool: the trade-off is a second nixpkgs evaluation (lazy, but a
