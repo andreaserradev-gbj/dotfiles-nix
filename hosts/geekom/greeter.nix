@@ -2,14 +2,13 @@
 # usb-mouse-recovery.nix — hplaptop keeps GDM and must not see greetd. The
 # session option that dropped GDM lives in features/desktop/nixos.nix.
 #
-# noctalia-greeter bundles its own compositor, so this file is hand-wired: the
-# NixOS module is missing from the pinned channel (it exists in unstable,
-# nixos/modules/services/display-managers/noctalia-greeter.nix) and greeter.toml
-# is delivered the same way that module does it — a systemd.tmpfiles symlink,
-# not a file copy — so /var/lib/noctalia-greeter keeps working exactly like an
-# upstream install: greeter.toml declarative (Nix-owned), sync.toml written by
-# the appearance sync from the session (polkit action
-# org.noctalia.greeter.apply-appearance ships with the package; admin = wheel).
+# noctalia-greeter bundles its own compositor, so this file is hand-wired: an
+# upstream NixOS module exists but is not adopted, and greeter.toml is delivered
+# the same way that module does it — a systemd.tmpfiles symlink, not a file copy
+# — so /var/lib/noctalia-greeter keeps working exactly like an upstream install:
+# greeter.toml declarative (Nix-owned), sync.toml written by the appearance sync
+# from the session (polkit action org.noctalia.greeter.apply-appearance ships
+# with the package; admin = wheel).
 #
 # The greeter's theme default is declarative in greeter.toml below
 # ([appearance]); Sync's runtime keys (palette, font) layer on top in
@@ -60,8 +59,6 @@
     "rd.systemd.show_status=auto"
   ];
   boot.consoleLogLevel = 3;
-  # Silent initrd: without this its own status text prints before the splash.
-  boot.initrd.verbose = false;
 
   # The first plymouth-era reboot froze at the final kernel restart — the
   # journal shows userspace shutdown completing cleanly — and needed a
@@ -85,9 +82,10 @@
   # system bus confirmed by services.dbus.packages.
   services.accounts-daemon.enable = true;
 
-  # The greeter must be the UNSTABLE package: the channel's build applies
-  # [appearance.wallpaper] only under a fully-populated Synced scheme and
-  # discards it for builtin schemes like Catppuccin.
+  # The greeter must apply [appearance.wallpaper] under a builtin scheme like
+  # Catppuccin, not only under a fully-populated Synced one; older builds
+  # discarded it there. The overlay in default.nix is what guarantees the
+  # build with the fix.
   #
   # Keyboard: the session reads its layout from systemd-localed
   # (features/desktop/nixos.nix sets it from `user.keyboardLayout`, defaulting

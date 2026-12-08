@@ -57,8 +57,8 @@
   # driver path — amdgpu is a kernel driver and KMS is automatic; naming it
   # there is a common copy-paste that does nothing useful),
   # `hardware.amdgpu.opencl.enable` (ROCm — inference runs on Vulkan here, see
-  # the ollama package below) and `boot.kernelPackages` (the 26.05 default
-  # kernel is new enough for both Strix Point and MT7925).
+  # the ollama package below) and `boot.kernelPackages` (the default kernel is
+  # new enough for both Strix Point and MT7925).
   hardware.amdgpu.initrd.enable = true;
 
   # THIS BOX CANNOT SUSPEND, so nothing is allowed to try — see
@@ -97,6 +97,13 @@
   # (`niri msg action quit`), which lands back in the greeter.
   local.desktop.session = "niri";
 
+  # Noctalia's appearance sync to the greeter calls pkexec ("secure greeter
+  # sync requires pkexec"). The niri session takes polkit from
+  # `programs/wayland/wayland-session.nix`, which enables polkit but not the
+  # setuid wrapper, and this host hand-wires the greeter rather than the module
+  # that defaults it on.
+  security.polkit.enablePkexecWrapper = true;
+
   # Noctalia from nixos-unstable. An OVERLAY, not a substitution in the package
   # list: `pkgs.noctalia` also feeds the build-time `noctalia config validate`
   # gate in features/niri/home.nix, and home-manager.useGlobalPkgs makes both
@@ -104,8 +111,9 @@
   # from").
   #
   # `noctalia-greeter` rides the same overlay so the greeter command, greeter.nix
-  # and the package list share one version; greeter.nix says why the channel's
-  # build is unusable.
+  # and the package list share one version. The channel ships the versions this
+  # pins, so the overlay buys only a second pipewire/glib generation; dropping
+  # it is its own change.
   nixpkgs.overlays = [
     (_: _: {
       noctalia = unstablePkgs.noctalia;
