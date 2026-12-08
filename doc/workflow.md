@@ -150,7 +150,7 @@ GitHub for every push to `main` and every PR, in four stages:
    `nix develop` run the same pinned versions, and `statix.toml`'s
    disabled-lint list applies identically in both.
 2. **build** — a matrix that fully builds host toplevels from
-   `cache.nixos.org` substitution (the stable-26.05 pin makes this a
+   `cache.nixos.org` substitution (the stable-26.11 pin makes this a
    ~minutes-long download, not a compile). It runs only after `evaluate`
    passes — an eval-breaking typo fails in seconds instead of wasting two
    build runners.
@@ -266,40 +266,35 @@ To move to a new release (e.g. 26.05 → 26.11):
 > after upgrading. The vm's `"Did you read the comment?"` marker exists to
 > guard exactly this.
 
-> **Pre-flight for the next jump (26.05 → 26.11).** Each item is either an eval
-> failure or a diff line, so step 2 and step 3 above surface all of them except
-> the home-manager branch, which fails when the lock is written. What follows is
-> what to expect and where the fact lives.
+> **Jumping a release.** Each break is either an eval failure or a `nvd` diff
+> line, so steps 2–3 above surface all of them except the home-manager branch,
+> which fails when the lock is written. Two classes to expect, and where the
+> fact lives:
 >
-> - `boot.initrd.verbose` is **removed** (`system/boot/stage-1.nix` registers it
->   with `mkRemovedOptionModule`), and `hosts/geekom/greeter.nix` sets it:
->   `error: The option 'boot.initrd.verbose' can no longer be used since it's
->   been removed`. Delete the line; it silenced only the NixOS scripts' own
->   messages, which the same file's `quiet`, `rd.udev.log_level=3` and
->   `boot.consoleLogLevel` already cover, and `boot.initrd.systemd.enable`
->   defaults true, so no scripted-stage-1 behaviour is lost. Removed alongside,
->   unused here: `boot.initrd.extraFiles`, `boot.initrd.stage1Greeting`.
-> - `security.polkit.enablePkexecWrapper` is **opt-in**
->   (`nixos/modules/security/polkit.nix`). GNOME and the noctalia-greeter
->   module default it on; the niri session takes polkit from
->   `programs/wayland/wayland-session.nix`, which does not, so geekom loses the
->   wrapper `noctalia` calls to sync its appearance to the greeter ("secure
->   greeter sync requires pkexec"). Set it on that host.
->   `programs.fuse` is opt-in too and needs nothing: the niri session reaches it
->   through `xdg.portal.enable`, defaulted true there, so both hosts keep
->   `fusermount`/`fusermount3`.
-> - `ollama-vulkan` keeps its attribute path, and geekom installs it from
->   `nixpkgs-unstable`, so the jump does not move it: the `OLLAMA_IGPU_ENABLE`
->   reasoning in `hosts/geekom/default.nix` needs re-reading against the new
->   release, not re-measuring (see the ROCm-regression comment there).
-> - `home-manager/release-<new>` exists. HM branches are cut per NixOS release,
->   so the second URL in [flake.nix](../flake.nix) resolves nothing before
->   branch-off — attempting the edit early fails at lock time, not at eval.
-> - The jump is also the moment to take nixpkgs' own noctalia modules, or the
->   overlay hides them: 26.11 ships `programs.noctalia` and
->   `services.displayManager.noctalia-greeter`, while
->   `hosts/geekom/default.nix` overlays `noctalia` from unstable and
->   `hosts/geekom/greeter.nix` hand-wires the greeter for want of a module.
+> - **Options removed upstream**, which fail the eval with the replacement
+>   named: `grep -rn mkRemovedOptionModule nixos/modules`.
+> - **Options that became opt-in**, which fail nothing: the eval stays green and
+>   a feature stops working. When something goes quiet after a jump, compare the
+>   option's definition between the two branches before suspecting anything else.
+>   The niri session sits in this class because it takes its desktop services
+>   from `programs/wayland/wayland-session.nix` rather than from GNOME.
+>
+> `ollama-vulkan` keeps its attribute path, and geekom installs it from
+> `nixpkgs-unstable`, so a jump does not move it: the `OLLAMA_IGPU_ENABLE`
+> reasoning in `hosts/geekom/default.nix` needs re-reading against the new
+> release, not re-measuring (see the ROCm-regression comment there).
+> `home-manager/release-<new>` is cut per NixOS release, so the second URL in
+> [flake.nix](../flake.nix) resolves nothing before branch-off — attempting the
+> edit early fails at lock time, not at eval.
+>
+> **Still open:** geekom takes `noctalia` and `noctalia-greeter` from
+> `nixpkgs-unstable` through a `nixpkgs.overlays` entry, and
+> `hosts/geekom/greeter.nix` hand-wires the greeter because that overlay dates
+> from a channel whose greeter predates the builtin-scheme wallpaper fix.
+> 26.11 ships both versions the overlay pins (5.6.0 and 1.7.1) and both NixOS
+> modules — `programs.noctalia` and `services.displayManager.noctalia-greeter` —
+> so the overlay now buys nothing but a second pipewire/glib generation. Dropping
+> it is its own change, not part of the pin bump.
 
 Between releases, version bumps for fast-moving CLI tools (zellij) land on
 `nixos-unstable` only — they are not backported to the stable branch, so
@@ -348,10 +343,12 @@ Adopted for two packages so far:
   and the Home Manager validator in [features/niri/home.nix](../features/niri/home.nix)
   that runs `noctalia config validate` at build time — and `useGlobalPkgs` makes
   them share one `pkgs`, so an `nixpkgs.overlays` entry moves both and a package
-  substitution would move only one. The channel's 5.0.1 stops at plugin API 30;
-  unstable's 5.3.0 reaches 34 and `nfu` carries later ones with no edit here.
-  Prebuilt on `cache.nixos.org`, so this costs substitution, not a build — the
-  measured closure delta is in [doc/niri-session.md](niri-session.md).
+  substitution would move only one. The overlay dates from the 26.05 channel,
+  whose 5.0.1 stopped at plugin API 30 and could not satisfy the screen-toolkit
+  plugin. On 26.11 the channel and unstable ship the SAME 5.6.0, so the overlay
+  now buys nothing but the second pipewire/glib generation it drags in
+  ([doc/niri-session.md](niri-session.md) has the measured closure delta);
+  removing it is tracked separately, not as part of a pin bump.
 
 For any NEW tool: the trade-off is a second nixpkgs evaluation (lazy, but a
 daily-moving lock entry) versus a version the stable branch will not carry

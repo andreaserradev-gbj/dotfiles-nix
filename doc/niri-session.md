@@ -15,12 +15,13 @@ power → systemd → greetd (VT1)
 
 - **noctalia-greeter, hand-wired, unstable**: the greeter runs from
   `pkgs.noctalia-greeter`, overlayed to the unstable build in
-  `hosts/geekom/default.nix` (the channel's 1.3.1 ignores
-  `[appearance.wallpaper]` on builtin schemes; 1.6.0 applies it). The unstable
-  NixOS module (`services.displayManager.noctalia-greeter`) is not adopted, so
-  `hosts/geekom/greeter.nix` assigns the greetd command and delivers
+  `hosts/geekom/default.nix` (the 26.05 channel's 1.3.1 ignored
+  `[appearance.wallpaper]` on builtin schemes; 1.6.0 applies it). On 26.11 the
+  channel ships the same 1.7.1, so the overlay is redundant there. The NixOS
+  module (`services.displayManager.noctalia-greeter`) is now in-channel but not
+  adopted, so `hosts/geekom/greeter.nix` assigns the greetd command and delivers
   `greeter.toml` through a systemd tmpfiles symlink — the same pattern the
-  unstable module uses. The greeter bundles its own compositor, so the
+  module uses. The greeter bundles its own compositor, so the
   `niri validate` gate covers the session configs only, not the greeter.
 - **Password auth, no autologin**: a daily workstation with sops secrets and
   SSH keys on disk. `greeter.toml` sets no `initial_session`, so nothing logs
@@ -106,16 +107,18 @@ so a second bar and launcher would be duplication.
 Two sources, deliberately split:
 
 - **the shell** — `unstablePkgs.noctalia`, wired as a `nixpkgs.overlays` entry in
-  [hosts/geekom/default.nix](../hosts/geekom/default.nix). The channel's 5.0.1
-  stops at plugin API 30; unstable's 5.3.0 reaches 34, which is what the
-  screen-toolkit plugin's `annotate` and the newer shell IPC need. An overlay,
-  not a package substitution, because `pkgs.noctalia` has two consumers — the
-  feature's `systemPackages` and the build-time `noctalia config validate` gate
-  in [features/niri/home.nix](../features/niri/home.nix) — and `useGlobalPkgs`
-  makes them share one `pkgs`. Measured cost of the swap on geekom: +149 store
-  paths (560.8 MiB) added, 21 (66.6 MiB) removed, all of it substitution from
-  `cache.nixos.org` — nothing is built. The marginal tree is the second
-  pipewire/glib generation the two trees carry; it is what buys the version.
+  [hosts/geekom/default.nix](../hosts/geekom/default.nix). The swap dates from
+  the 26.05 channel, whose 5.0.1 stopped at plugin API 30 while unstable's 5.3.0
+  reached 34 — what the screen-toolkit plugin's `annotate` and the newer shell
+  IPC need. An overlay, not a package substitution, because `pkgs.noctalia` has
+  two consumers — the feature's `systemPackages` and the build-time
+  `noctalia config validate` gate in [features/niri/home.nix](../features/niri/home.nix)
+  — and `useGlobalPkgs` makes them share one `pkgs`. **On 26.11 the channel and
+  unstable ship the same 5.6.0**, so the overlay's only remaining effect is the
+  second pipewire/glib generation in the closure: measured +149 store paths
+  (560.8 MiB) added, 21 (66.6 MiB) removed, all substitution from
+  `cache.nixos.org` — nothing is built. It is a candidate for removal, not a
+  reason to keep `nfu` pinned here.
 - **upstream's flake is still not used**, for the reasons that have not changed:
   without `follows` it pins a whole nixpkgs generation of its own, with
   `follows` it builds from source and misses its cache, and either way

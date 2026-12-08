@@ -114,17 +114,20 @@ all; the option is the whole interface.
 > Such a move is acceptable only when it is *named*.
 
 This is the finding that shapes every other decision in this repo, so it is
-worth stating precisely. Measured against this repo at `nixos-26.05`:
+worth stating precisely. Measured against this repo at `nixos-26.11`:
 
 1. The module system computes the final module list with
    `builtins.genericClosure` — a Nix **builtin**, breadth-first — at
-   `lib/modules.nix:570`.
-2. `lib.types.listOf` (`lib/types.nix:743-790`) concatenates the list-valued
+   `lib/modules.nix:602`.
+2. `lib.types.listOf` (`lib/types.nix:1022-1075`) concatenates the list-valued
    contributions of an option **in that order**.
-3. `environment.systemPackages` has six contributors in this repo
-   (`modules/nixos/common.nix`, `desktop.nix`, `dev.nix`, `gaming.nix`,
-   `docker.nix`, and `hosts/geekom/default.nix`), so its order is what
-   changes when the graph's shape changes.
+3. `environment.systemPackages` has seven contributors in this repo on geekom
+   (`modules/nixos/common.nix`, `features/desktop/nixos.nix`,
+   `features/niri/nixos.nix`, `features/dev/nixos.nix`,
+   `features/gaming/nixos.nix`, `features/docker/nixos.nix` and
+   `hosts/geekom/default.nix`), so its order is what changes when the graph's
+   shape changes. `nix eval .#nixosConfigurations.<host>.options.environment.systemPackages.definitionsWithLocations`
+   lists them, upstream's included.
 4. That order propagates: `environment.systemPackages` → `system.path`'s
    `paths` → `system.path` → `dbus-1` → `system.build.etc` → the toplevel
    derivation.
