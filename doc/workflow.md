@@ -287,14 +287,6 @@ To move to a new release (e.g. 26.05 → 26.11):
 > [flake.nix](../flake.nix) resolves nothing before branch-off — attempting the
 > edit early fails at lock time, not at eval.
 >
-> **Still open:** geekom takes `noctalia` and `noctalia-greeter` from
-> `nixpkgs-unstable` through a `nixpkgs.overlays` entry, and
-> `hosts/geekom/greeter.nix` hand-wires the greeter because that overlay dates
-> from a channel whose greeter predates the builtin-scheme wallpaper fix.
-> 26.11 ships both versions the overlay pins (5.6.0 and 1.7.1) and both NixOS
-> modules — `programs.noctalia` and `services.displayManager.noctalia-greeter` —
-> so the overlay now buys nothing but a second pipewire/glib generation. Dropping
-> it is its own change, not part of the pin bump.
 
 Between releases, version bumps for fast-moving CLI tools (zellij) land on
 `nixos-unstable` only — they are not backported to the stable branch, so
@@ -316,10 +308,10 @@ The input exists in [flake.nix](../flake.nix) today, and the binding is
 **passed to every host**: `specialArgs` on each `nixosConfigurations` entry
 carries `unstablePkgs = nixpkgs-unstable.legacyPackages.<system>`. What keeps
 the blast radius small is the *lazy forcing*: the second tree is evaluated
-only on first reference, and every referencing site lives in a geekom file:
-`ollama-vulkan` and the `noctalia` overlay in
-[hosts/geekom/default.nix](../hosts/geekom/default.nix), and the greeter's
-package in [hosts/geekom/greeter.nix](../hosts/geekom/greeter.nix).
+only on first reference, and the referencing sites are `ollama-vulkan` in
+[hosts/geekom/default.nix](../hosts/geekom/default.nix) and `agy` in
+[modules/home/agy.nix](../modules/home/agy.nix) — the latter behind the
+`local.dev.enable` gate.
 hplaptop receives the binding and her closure is byte-identical
 (`check-hosts.sh` is the proof: her drvPath has never moved across this
 refactor). So the rule for new code is: reference `unstablePkgs` from a host
@@ -337,18 +329,17 @@ Adopted for two packages so far:
   [doc/local-llm.md](local-llm.md)). The older caution against pulling ollama
   from unstable mid-cycle was written without measurements and is superseded by
   that doc.
-- `noctalia` on geekom ([hosts/geekom/default.nix](../hosts/geekom/default.nix)),
-  as an **overlay**, not a package swap: the shell has two consumers — the
-  session's `systemPackages` in [features/niri/nixos.nix](../features/niri/nixos.nix)
-  and the Home Manager validator in [features/niri/home.nix](../features/niri/home.nix)
-  that runs `noctalia config validate` at build time — and `useGlobalPkgs` makes
-  them share one `pkgs`, so an `nixpkgs.overlays` entry moves both and a package
-  substitution would move only one. The overlay dates from the 26.05 channel,
-  whose 5.0.1 stopped at plugin API 30 and could not satisfy the screen-toolkit
-  plugin. On 26.11 the channel and unstable ship the SAME 5.6.0, so the overlay
-  now buys nothing but the second pipewire/glib generation it drags in
-  ([doc/niri-session.md](niri-session.md) has the measured closure delta);
-  removing it is tracked separately, not as part of a pin bump.
+- `agy` on geekom ([modules/home/agy.nix](../modules/home/agy.nix)), CLI and IDE
+  together: the stable branch trails it — `antigravity-cli` 1.5.13 against
+  unstable's 1.5.21, the version adopted and recorded in
+  [doc/agy.md](agy.md) — while `antigravity-ide` is 2.9.0 on both.
+  Both are gated behind `local.dev.enable && local.desktop.enable`: the gate is
+  the blast-radius control, since `agy` is subscription-bound and useless on
+  hplaptop. They are unfree and installed unmodified (Google's terms permit the
+  harness only through its supported interfaces); the module re-imports the
+  unstable tree with a local `allowUnfreePredicate` so the stable tree's
+  allow-list stays untouched and other unstable consumers do not move
+  ([doc/agy.md](agy.md), "Policy").
 
 For any NEW tool: the trade-off is a second nixpkgs evaluation (lazy, but a
 daily-moving lock entry) versus a version the stable branch will not carry

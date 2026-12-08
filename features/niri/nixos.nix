@@ -49,18 +49,17 @@
   programs.dconf.enable = true;
   services.gnome.gnome-keyring.enable = true;
 
+  # The shell is installed and given its sound theme by the module; `niri`'s
+  # `spawn-at-startup "noctalia"` in config/niri/config.kdl stays the only
+  # launcher, so the systemd user service stays off and nothing double-starts.
+  programs.noctalia.enable = true;
+
   # The merged `environment.systemPackages` order is load-bearing
   # (doc/dendritic-pattern.md), so this list keeps the importing host's order.
-  # `pkgs.noctalia` is overlayed by the importing host so the Home Manager
-  # validator (features/niri/home.nix) runs the same `pkgs`;
   # xwayland-satellite must be ON PATH because the nixpkgs module passes
   # enableXWayland = false; hplaptop gets nautilus/gvfs/loupe from GNOME, so
   # those are the session's own.
   environment.systemPackages = [
-    pkgs.noctalia
-    # Started as the `greeter` user, which needs the binary and the polkit
-    # action for the pkexec appearance sync.
-    pkgs.noctalia-greeter
     # Supreeeme/xwayland-satellite#540: round toplevels per wp_fractional_scale_v1;
     # doc/niri-session.md tracks removal once nixpkgs ships the fix.
     (pkgs.xwayland-satellite.overrideAttrs (old: {

@@ -13,16 +13,14 @@ power → systemd → greetd (VT1)
                         └─ password auth → niri-session + Noctalia
 ```
 
-- **noctalia-greeter, hand-wired, unstable**: the greeter runs from
-  `pkgs.noctalia-greeter`, overlayed to the unstable build in
-  `hosts/geekom/default.nix` (the 26.05 channel's 1.3.1 ignored
-  `[appearance.wallpaper]` on builtin schemes; 1.6.0 applies it). On 26.11 the
-  channel ships the same 1.7.1, so the overlay is redundant there. The NixOS
-  module (`services.displayManager.noctalia-greeter`) is now in-channel but not
-  adopted, so `hosts/geekom/greeter.nix` assigns the greetd command and delivers
-  `greeter.toml` through a systemd tmpfiles symlink — the same pattern the
-  module uses. The greeter bundles its own compositor, so the
-  `niri validate` gate covers the session configs only, not the greeter.
+- **noctalia-greeter, native module**: `services.displayManager.noctalia-greeter`
+  in `hosts/geekom/greeter.nix` owns greetd, accounts-daemon, the polkit
+  appearance-sync action and the `greeter.toml` symlink into
+  `/var/lib/noctalia-greeter`; the host file supplies only the settings and the
+  wallpaper staging. The module defaults `enablePkexecWrapper` on, so the
+  session's sync has its wrapper without a host line. The greeter bundles its
+  own compositor, so the `niri validate` gate covers the session configs only,
+  not the greeter.
 - **Password auth, no autologin**: a daily workstation with sops secrets and
   SSH keys on disk. `greeter.toml` sets no `initial_session`, so nothing logs
   in on its own. The keyring unlock chains are unchanged: greetd's PAM service
@@ -104,29 +102,35 @@ so a second bar and launcher would be duplication.
 
 ## Where Noctalia comes from
 
-Two sources, deliberately split:
+The channel, through the NixOS module — no overlay and no second nixpkgs:
 
-- **the shell** — `unstablePkgs.noctalia`, wired as a `nixpkgs.overlays` entry in
-  [hosts/geekom/default.nix](../hosts/geekom/default.nix). The swap dates from
-  the 26.05 channel, whose 5.0.1 stopped at plugin API 30 while unstable's 5.3.0
-  reached 34 — what the screen-toolkit plugin's `annotate` and the newer shell
-  IPC need. An overlay, not a package substitution, because `pkgs.noctalia` has
-  two consumers — the feature's `systemPackages` and the build-time
-  `noctalia config validate` gate in [features/niri/home.nix](../features/niri/home.nix)
-  — and `useGlobalPkgs` makes them share one `pkgs`. **On 26.11 the channel and
-  unstable ship the same 5.6.0**, so the overlay's only remaining effect is the
-  second pipewire/glib generation in the closure: measured +149 store paths
-  (560.8 MiB) added, 21 (66.6 MiB) removed, all substitution from
-  `cache.nixos.org` — nothing is built. It is a candidate for removal, not a
-  reason to keep `nfu` pinned here.
-- **upstream's flake is still not used**, for the reasons that have not changed:
-  without `follows` it pins a whole nixpkgs generation of its own, with
-  `follows` it builds from source and misses its cache, and either way
-  `disabledModules` replaces the nixpkgs module and adds a KDE polkit agent this
-  session does not need.
+- **the shell** — `programs.noctalia.enable = true` in
+  [features/niri/nixos.nix](../features/niri/nixos.nix) installs `pkgs.noctalia`
+  and turns on `xdg.sounds.enable`, which the shell's notification sound needs.
+  `systemd.enable` stays at its default `false`: `niri`'s
+  `spawn-at-startup "noctalia"` in `config/niri/config.kdl` is the only
+  launcher, so the shell cannot start twice.
+- **the greeter** — `services.displayManager.noctalia-greeter` in
+  [hosts/geekom/greeter.nix](../hosts/geekom/greeter.nix).
 
-`nfu` carries later versions with no edit: the overlay names a package, not a
-version.
+`pkgs.noctalia` still has two consumers — the module's `systemPackages` and the
+build-time `noctalia config validate` gate in
+[features/niri/home.nix](../features/niri/home.nix) — and `useGlobalPkgs` makes
+them share one `pkgs`, so the validator sees the binary the session runs.
+
+**The overlay this replaced bought nothing on 26.11.** It was adopted because
+the 26.05 channel's 5.0.1 stopped at plugin API 30 while unstable's 5.3.0
+reached 34, which the screen-toolkit plugin and newer shell IPC need. By 26.11
+the two trees resolve `noctalia` and `noctalia-greeter` to the *same* store
+paths, so dropping the overlay is a source-level cleanup: measured closure size
+is unchanged at 13,754.6 MiB (2,098 → 2,100 paths, all rebuilds of `etc`,
+`system-path` and the unit files). Anything claiming a ~560 MiB saving is
+describing the 26.05 comparison, not this change.
+
+Upstream's own flake is still not used: without `follows` it pins a whole nixpkgs
+generation of its own, with `follows` it builds from source and misses its
+cache, and either way `disabledModules` replaces the nixpkgs module and adds a
+KDE polkit agent this session does not need.
 
 ## What Noctalia replaces
 

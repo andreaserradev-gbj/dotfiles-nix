@@ -97,29 +97,9 @@
   # (`niri msg action quit`), which lands back in the greeter.
   local.desktop.session = "niri";
 
-  # Noctalia's appearance sync to the greeter calls pkexec ("secure greeter
-  # sync requires pkexec"). The niri session takes polkit from
-  # `programs/wayland/wayland-session.nix`, which enables polkit but not the
-  # setuid wrapper, and this host hand-wires the greeter rather than the module
-  # that defaults it on.
-  security.polkit.enablePkexecWrapper = true;
-
-  # Noctalia from nixos-unstable. An OVERLAY, not a substitution in the package
-  # list: `pkgs.noctalia` also feeds the build-time `noctalia config validate`
-  # gate in features/niri/home.nix, and home-manager.useGlobalPkgs makes both
-  # consumers share one `pkgs` (doc/niri-session.md, "Where Noctalia comes
-  # from").
-  #
-  # `noctalia-greeter` rides the same overlay so the greeter command, greeter.nix
-  # and the package list share one version. The channel ships the versions this
-  # pins, so the overlay buys only a second pipewire/glib generation; dropping
-  # it is its own change.
-  nixpkgs.overlays = [
-    (_: _: {
-      noctalia = unstablePkgs.noctalia;
-      noctalia-greeter = unstablePkgs.noctalia-greeter;
-    })
-  ];
+  # Noctalia comes from the channel through `programs.noctalia`
+  # (features/niri/nixos.nix); no overlay, so the session and the Home Manager
+  # validator in features/niri/home.nix both resolve the one `pkgs`.
 
   # Steam + Vulkan (RADV for the Radeon 890M), same pattern — defined in
   # features/gaming/nixos.nix.
