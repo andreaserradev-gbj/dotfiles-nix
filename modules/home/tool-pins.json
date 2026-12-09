@@ -8,9 +8,9 @@
     "x86_64-linux": "sha256-FNnovItKngEY13wyJm921GHwm0A0LrI3UpYL2J9Zkp0="
   },
   "herdr-app": {
-    "version": "0.1.20",
+    "version": "0.1.21",
     "core_min": "0.1.11",
-    "x86_64-linux": "sha256-1Supe3KzGeBFe8z5dInL6ltjb9v7+OUHMvt9F8K80tQ="
+    "x86_64-linux": "sha256-vNUFWyMJJozdnn+ktt36Pjq8XG/7Ez3L5hzqRKSlHTU="
   },
   "herdr-core": {
     "version": "0.1.23",
