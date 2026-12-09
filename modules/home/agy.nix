@@ -39,14 +39,28 @@ let
   context7Wrapper = pkgs.callPackage ./agy-context7.nix { };
 
   # Packaged from the verbatim script under config/agy/ with build-time syntax
-  # checking and a direct python3 shebang (no shell wrapper on each refresh).
+  # checking, the full behavioural suite, and a direct python3 shebang (no shell
+  # wrapper on each refresh).
+  #
+  # The tests run HERE, inside the derivation that ships the script, so a
+  # behaviour change cannot reach a host without its suite passing — the same
+  # "the check IS the artifact" shape as features/niri/home.nix. Nothing in this
+  # build executes `agy`: the suite only reads JSON fixtures (doc/agy.md).
+  # PYTHONDONTWRITEBYTECODE + PYTHONPYCACHEPREFIX keep __pycache__ out of both the
+  # repo and the store output.
   statusline =
     pkgs.runCommand "agy-statusline"
       {
         nativeBuildInputs = [ pkgs.python3 ];
       }
       ''
-        PYTHONPYCACHEPREFIX="$TMPDIR" python3 -m py_compile ${../../config/agy/statusline.py}
+        export PYTHONPYCACHEPREFIX="$TMPDIR"
+        export PYTHONDONTWRITEBYTECODE=1
+        mkdir -p src
+        cp ${../../config/agy/statusline.py} src/statusline.py
+        cp ${../../config/agy/test_statusline.py} src/test_statusline.py
+        python3 -m py_compile src/statusline.py src/test_statusline.py
+        python3 -B -m unittest discover -s src -p 'test_*.py' -v
         install -Dm755 ${../../config/agy/statusline.py} "$out/bin/agy-statusline"
         substituteInPlace "$out/bin/agy-statusline" \
           --replace-fail '#!/usr/bin/env python3' '#!${pkgs.python3}/bin/python3'

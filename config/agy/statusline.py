@@ -1,11 +1,19 @@
 #!/usr/bin/env python3
-"""Compact status line renderer for Google Antigravity CLI (`agy`)."""
+"""Compact status line renderer for Google Antigravity CLI (`agy`).
+
+`render()` is the whole behaviour: given the hook's JSON payload plus the
+outside world it depends on (home directory, brain root, clock, environment), it
+returns the line `agy` should show, or None. `main()` is only the CLI adapter
+that feeds it stdin — so every rule below is testable without a real `$HOME`, a
+real clock, or an `agy` process (config/agy/test_statusline.py).
+"""
 
 import json
 import os
 import re
 import sys
 import time
+from collections.abc import Mapping
 from pathlib import Path
 
 RESET = "\033[0m"
@@ -19,6 +27,8 @@ SEP = f"{DIM} │ {RESET}"
 EFFORT_MAP = {"high": "H", "medium": "M", "low": "L", "minimal": "Min"}
 EXECUTOR_KEYWORDS = {"hydrogen", "flash", "lite", "fast", "mini", "haiku", "nano", "worker"}
 PLANNER_KEYWORDS = {"carbon", "argon", "neon", "pro", "opus", "sonnet", "thinking", "reason"}
+
+PRODUCTS = ("antigravity-cli", "antigravity", "antigravity-ide")
 
 
 def color_pct(pct: float, green_min: float, yellow_min: float) -> str:
@@ -90,7 +100,37 @@ def _num(val: object) -> float | None:
     return None
 
 
-def resolve_transcript_candidates(data: dict, brain_root: Path | None = None) -> list[Path]:
+def _expand_user(raw: str, home: Path) -> Path:
+    """Expand a leading `~` against the INJECTED home, never the process's.
+
+    os.path.expanduser reads $HOME from the real environment, which would make
+    every "hermetic" transcript lookup silently depend on the machine it runs on.
+    A named `~user` has no injected meaning, so it still goes through expanduser.
+    """
+    if raw == "~":
+        return home
+    if raw.startswith("~/"):
+        return home / raw[2:]
+    if raw.startswith("~"):
+        return Path(os.path.expanduser(raw))
+    return Path(raw)
+
+
+def _brain_root(home: Path, env: Mapping[str, str]) -> Path:
+    raw = env.get("AGY_BRAIN_DIR")
+    if raw:
+        return _expand_user(raw, home)
+    return home / ".gemini" / "antigravity-cli" / "brain"
+
+
+def resolve_transcript_candidates(
+    data: dict,
+    *,
+    home: Path,
+    brain_root: Path | None = None,
+    now: float,
+    env: Mapping[str, str],
+) -> list[Path]:
     candidates: list[Path] = []
     seen: set[Path] = set()
 
@@ -101,7 +141,7 @@ def resolve_transcript_candidates(data: dict, brain_root: Path | None = None) ->
 
     tp = data.get("transcript_path") or data.get("transcriptPath")
     if isinstance(tp, str) and tp.strip():
-        p = Path(os.path.expanduser(tp.strip()))
+        p = _expand_user(tp.strip(), home)
         if p.name.lower() == "transcript_full.jsonl":
             push(p.with_name("transcript.jsonl"))
         push(p)
@@ -113,9 +153,19 @@ def resolve_transcript_candidates(data: dict, brain_root: Path | None = None) ->
         or data.get("sessionId")
     )
     if isinstance(conv_id, str) and conv_id.strip():
-        cid = conv_id.strip()
-        for product in ("antigravity-cli", "antigravity", "antigravity-ide"):
-            push(Path.home() / ".gemini" / product / "brain" / cid / ".system_generated" / "logs" / "transcript.jsonl")
+        sub = Path(conv_id.strip()) / ".system_generated" / "logs" / "transcript.jsonl"
+        # An injected brain_root is authoritative: looking under $HOME as well
+        # would let a caller's explicit root be overridden by the machine's own
+        # state, which is exactly what the render() seam exists to prevent.
+        if brain_root is not None:
+            push(brain_root / sub)
+        else:
+            env_brain = env.get("AGY_BRAIN_DIR")
+            if env_brain:
+                push(_expand_user(env_brain, home) / sub)
+            else:
+                for product in PRODUCTS:
+                    push(home / ".gemini" / product / "brain" / sub)
 
     if any(c.is_file() for c in candidates):
         return candidates
@@ -128,13 +178,7 @@ def resolve_transcript_candidates(data: dict, brain_root: Path | None = None) ->
     tot_in = _num(cw.get("total_input_tokens"))
     is_empty_session = (used_pct == 0) or (rem_pct == 100 and (tot_in is None or tot_in == 0))
 
-    if brain_root is not None:
-        root = brain_root
-    elif env_brain := os.environ.get("AGY_BRAIN_DIR"):
-        root = Path(os.path.expanduser(env_brain))
-    else:
-        root = Path.home() / ".gemini" / "antigravity-cli" / "brain"
-
+    root = brain_root if brain_root is not None else _brain_root(home, env)
     if root.is_dir():
         newest: tuple[float, Path] | None = None
         try:
@@ -153,7 +197,7 @@ def resolve_transcript_candidates(data: dict, brain_root: Path | None = None) ->
 
         if newest is not None:
             mtime, t_path = newest
-            if not is_empty_session or (time.time() - mtime <= 15):
+            if not is_empty_session or (now - mtime <= 15):
                 push(t_path)
 
     return candidates
@@ -201,7 +245,14 @@ def tail_last_model_turn(path: Path) -> tuple[str | None, str | None, bool]:
     return (None, None, False)
 
 
-def format_model(data: dict) -> str | None:
+def format_model(
+    data: dict,
+    *,
+    home: Path,
+    brain_root: Path | None,
+    now: float,
+    env: Mapping[str, str],
+) -> str | None:
     raw_model = data.get("model")
     model_name = ""
     model_id = ""
@@ -237,7 +288,7 @@ def format_model(data: dict) -> str | None:
     step_type: str | None = None
     tx_model: str | None = None
     has_thinking = False
-    for tx_path in resolve_transcript_candidates(data):
+    for tx_path in resolve_transcript_candidates(data, home=home, brain_root=brain_root, now=now, env=env):
         step_type, tx_model, has_thinking = tail_last_model_turn(tx_path)
         if tx_model:
             break
@@ -352,6 +403,39 @@ def format_quota(data: dict) -> str | None:
     return f"{DIM} · {RESET}".join(parts) if parts else None
 
 
+def render(
+    data: dict,
+    *,
+    home: Path | None = None,
+    brain_root: Path | None = None,
+    now: float | None = None,
+    env: Mapping[str, str] | None = None,
+) -> str | None:
+    """The status line for one hook payload, or None when there is nothing to show.
+
+    Every outside dependency is a parameter: pass them in and the result depends
+    on nothing else (that is what config/agy/test_statusline.py asserts). Omitted
+    ones fall back to this process's home, clock and environment, which is what
+    the installed script wants.
+    """
+    if not isinstance(data, dict):
+        return None
+    home = Path.home() if home is None else home
+    now = time.time() if now is None else now
+    env = os.environ if env is None else env
+
+    parts = [
+        p
+        for fn in (
+            lambda: format_model(data, home=home, brain_root=brain_root, now=now, env=env),
+            lambda: format_context(data),
+            lambda: format_quota(data),
+        )
+        if (p := fn())
+    ]
+    return SEP.join(parts) if parts else None
+
+
 def main() -> None:
     try:
         raw = sys.stdin.read()
@@ -363,12 +447,11 @@ def main() -> None:
         if not raw.strip():
             return
         data = json.loads(raw)
-        if not isinstance(data, dict):
-            return
-        parts = [p for fn in (format_model, format_context, format_quota) if (p := fn(data))]
-        if parts:
-            print(SEP.join(parts))
+        out = render(data)
+        if out:
+            print(out)
     except Exception:
+        # A status line must never break the hook it is attached to.
         sys.exit(0)
 
 
