@@ -182,6 +182,37 @@ run_ch --expect-unchanged geekom --matrix-file "$fx/matrix.json"
 check_eq "unknown baseline: guard fails closed" 1 "$RC"
 check_eq "unknown baseline: host stays in the matrix" '["geekom"]' "$(cat "$fx/matrix.json")"
 
+# --- case 3b: a CURRENT-tree eval failure withholds the matrix file ----------
+#
+# The matrix is CI's build list, and it is written only when every evaluation
+# succeeded. A tree that fails to evaluate must never hand CI a partial list it
+# would build as if complete — so the file must not exist at all.
+
+fixture eval-fails
+set_drv geekom base aaa
+set_drv hplaptop cur bbb
+set_drv hplaptop base bbb
+# No `state/cur/geekom`: the stub nix answers a current-tree eval with the same
+# error real nix prints for a broken configuration.
+printf 'pre-existing\n' >"$fx/matrix.json"
+
+run_ch --matrix-file "$fx/matrix.json"
+check_eq "eval failure: exit 1" 1 "$RC"
+check_eq "eval failure: matrix file not overwritten" "pre-existing" "$(cat "$fx/matrix.json")"
+case "$ERR" in
+  *"geekom: EVAL FAILED"*) pass "eval failure: host named" ;;
+  *) fail "eval failure: EVAL FAILED not reported" ;;
+esac
+
+rm -f "$fx/matrix.json"
+run_ch --matrix-file "$fx/matrix.json"
+check_eq "eval failure: matrix file not created" 1 "$RC"
+if [ -e "$fx/matrix.json" ]; then
+  fail "eval failure: matrix file was created"
+else
+  pass "eval failure: no matrix file created"
+fi
+
 # --- case 4: no baseline ref, no origin remote -------------------------------
 
 fixture no-baseline
@@ -608,6 +639,271 @@ case "$OUT" in
   *"npx skills add herdrdev/herdr"*) pass "nfb success: npx reminder kept" ;;
   *) fail "nfb success: npx reminder missing" ;;
 esac
+
+# --- verify.sh ------------------------------------------------------------------
+#
+# verify.sh is the entrypoint CI and nfc share, so its own contract needs a test:
+# flag forwarding, gate order, the --changed-json stdout discipline, and the rule
+# that a failing gate stops the run before any matrix file appears.
+#
+# The `nix` stub answers by SHAPE and records every argv, so the assertions read
+# the recorded command lines — including the whole script passed to
+# `nix develop -c …`, which is where the inner gates live. No tool stub is needed
+# for those: verify.sh hands them to nix as one string.
+
+verify_bin="$tmpdir/verify-bin"
+mkdir -p "$verify_bin"
+
+cat >"$verify_bin/nix" <<'STUB'
+#!/usr/bin/env bash
+printf 'nix %s\n' "$*" >>"$STUB_VERIFY/log"
+case "$*" in
+  fmt\ --\ --ci)
+    exit 0
+    ;;
+  develop\ -c\ *)
+    if [ -n "${STUB_VERIFY_DEVFAIL:-}" ]; then
+      echo "stub: a devShell gate failed" >&2
+      exit 1
+    fi
+    exit 0
+    ;;
+esac
+# Host discovery: `eval --raw .#nixosConfigurations --apply …`.
+for a in "$@"; do
+  [ "$a" = "--raw" ] && raw=1
+done
+case "$*" in
+  *--raw*--apply*|*--apply*--raw*)
+    # Host discovery: `eval --raw .#nixosConfigurations --apply '<concat>'`.
+    # The SOPS gate also evaluates .#nixosConfigurations with --apply, but never
+    # asks for --raw, so this arm must not swallow it.
+    printf '%s' "${STUB_HOSTS:-}"
+    exit 0
+    ;;
+esac
+# Pure-Nix checkers: any other --expr / --apply evaluation.
+case "$*" in
+  *--expr*|*--apply*)
+    if [ -n "${STUB_VERIFY_EVALFAIL_MATCH:-}" ]; then
+      case "$*" in
+        *"$STUB_VERIFY_EVALFAIL_MATCH"*) echo "stub: checker threw" >&2; exit 1 ;;
+      esac
+    fi
+    printf '{"ok":true}\n'
+    exit 0
+    ;;
+esac
+for last; do :; done
+attr="${last#*#}"
+host="${attr#nixosConfigurations.}"
+host="${host%%.*}"
+case "$last" in
+  github:*) f="$STUB_STATE/base/$host" ;;
+  .#nixosConfigurations.*) f="$STUB_STATE/cur/$host" ;;
+  *) echo "stub nix: unexpected arg '$last'" >&2; exit 1 ;;
+esac
+[ -f "$f" ] || {
+  echo "error: flake does not provide attribute '$attr'" >&2
+  exit 1
+}
+cat "$f"
+STUB
+chmod +x "$verify_bin/nix"
+# verify.sh's own preflight, and check-hosts.sh, both shell out to `git`.
+ln -sf "$stub_bin/git" "$verify_bin/git"
+
+verify_fixture() {
+  fx="$tmpdir/verify-$1"
+  mkdir -p "$fx/state/cur" "$fx/state/base"
+  : >"$fx/state/log"
+  : >"$fx/log"
+  export STUB_STATE="$fx/state"
+  export STUB_VERIFY="$fx"
+  export STUB_HOSTS="geekom hplaptop"
+  export STUB_UNTRACKED=""
+  export STUB_REMOTE="git@github.com:owner/repo.git"
+  export STUB_BASELINE_SHA="0123456789abcdef0123456789abcdef01234567"
+  export STUB_BASELINE_REF="verified"
+  unset STUB_VERIFY_DEVFAIL STUB_VERIFY_EVALFAIL_MATCH
+  export PATH="$verify_bin:$PATH"
+}
+
+verify_set_drv() { # host cur|base value
+  printf '/nix/store/%s-nixos-system-%s.drv\n' "$3" "$1" >"$fx/state/$2/$1"
+}
+
+run_verify() { # args… — sets RC, VOUT (stdout), VERR (stderr)
+  RC=0
+  VOUT="$(cd "$repo_root" && ./scripts/verify.sh "$@" 2>"$fx/err")" || RC=$?
+  VERR="$(cat "$fx/err")"
+}
+
+# --- case v1: every host flag reaches check-hosts.sh ------------------------
+#
+# Nothing logs check-hosts.sh's own argv, so each flag is proven by its EFFECT:
+# a narrowed evaluation, a different baseline ref on the wire, a narrowed
+# matrix, a guard verdict, and a file at the requested path. A current-tree
+# evaluation is `eval --raw .#…`; the baseline fetch is the `github:` form.
+
+verify_fixture forwards
+verify_set_drv geekom cur aaa
+verify_set_drv geekom base aaa
+verify_set_drv hplaptop cur bbb
+verify_set_drv hplaptop base yyy
+export STUB_BASELINE_REF=otherref
+
+run_verify --baseline otherref --hosts geekom --matrix-hosts geekom \
+  --expect-unchanged geekom --matrix-file "$fx/matrix.json"
+check_eq "verify: exit 0" 0 "$RC"
+check_eq "verify: unchanged host keeps the matrix empty" '[]' "$(cat "$fx/matrix.json")"
+check_eq "verify: --matrix-file written where asked" 1 \
+  "$([ -f "$fx/matrix.json" ] && echo 1 || echo 0)"
+# Without --changed-json the human report belongs on STDOUT: that is what a human
+# and CI read, and stderr must stay reserved for warnings.
+case "$VOUT" in
+  *"== format check"*) pass "verify: report goes to stdout by default" ;;
+  *) fail "verify: report not on stdout" ;;
+esac
+check_eq "verify: --baseline reached the baseline fetch" 1 \
+  "$(grep -c 'ls-remote origin refs/heads/otherref' "$fx/state/log")"
+check_eq "verify: --hosts evaluated geekom" 1 \
+  "$(grep -c -- 'eval --raw .#nixosConfigurations\.geekom\.config' "$fx/log")"
+check_eq "verify: --hosts skipped hplaptop" 0 \
+  "$(grep -c -- 'eval --raw .#nixosConfigurations\.hplaptop\.config' "$fx/log")"
+
+# --expect-unchanged is fail-closed: the same guarded host as a mover fails.
+verify_set_drv geekom base zzz
+: >"$fx/log"
+run_verify --expect-unchanged geekom
+check_eq "verify: --expect-unchanged fails on a mover" 1 "$RC"
+
+# --matrix-hosts narrows the emitted matrix while both hosts are evaluated.
+: >"$fx/log"
+run_verify --matrix-hosts geekom,hplaptop --changed-json
+check_eq "verify: both movers reach the matrix" '["geekom","hplaptop"]' "$VOUT"
+: >"$fx/log"
+run_verify --matrix-hosts hplaptop --changed-json
+check_eq "verify: --matrix-hosts narrows the matrix" '["hplaptop"]' "$VOUT"
+check_eq "verify: --matrix-hosts still evaluates the other host" 1 \
+  "$(grep -c -- 'eval --raw .#nixosConfigurations\.geekom\.config' "$fx/log")"
+
+# --- case v2: the gate list is complete and ordered ------------------------
+
+for needle in \
+  "nix fmt -- --ci" \
+  "statix check ." \
+  "deadnix --fail" \
+  "shellcheck -x" \
+  "scripts/test-scripts.sh" \
+  "test_statusline.py" \
+  "registry-check.nix" \
+  "registry-check-test.nix" \
+  "sops-check.nix" \
+  "sops-check-test.nix"; do
+  case "$(cat "$fx/log")" in
+    *"$needle"*) pass "verify: $needle ran" ;;
+    *) fail "verify: $needle missing" ;;
+  esac
+done
+fmt_at="$(first_line 'nix fmt' "$fx/log")"
+eval_at="$(first_line 'registry-check.nix' "$fx/log")"
+host_at="$(first_line 'nixosConfigurations' "$fx/log")"
+if [ -n "$fmt_at" ] && [ -n "$eval_at" ] && [ -n "$host_at" ] &&
+  [ "$fmt_at" -lt "$eval_at" ] && [ "$eval_at" -lt "$host_at" ]; then
+  pass "verify: format -> checkers -> host evaluation order"
+else
+  fail "verify: gate order wrong (fmt=$fmt_at eval=$eval_at host=$host_at)"
+fi
+
+# --- case v3: a failing devShell gate stops the run ------------------------
+
+verify_fixture devfail
+verify_set_drv geekom cur aaa
+verify_set_drv geekom base aaa
+verify_set_drv hplaptop cur bbb
+verify_set_drv hplaptop base bbb
+export STUB_VERIFY_DEVFAIL=1
+run_verify --matrix-file "$fx/matrix.json"
+check_eq "verify devfail: exit non-zero" 1 "$RC"
+if [ -e "$fx/matrix.json" ]; then
+  fail "verify devfail: matrix written despite failure"
+else
+  pass "verify devfail: no matrix file"
+fi
+check_eq "verify devfail: host evaluation never ran" 0 "$(grep -c 'nixosConfigurations\.\(geekom\|hplaptop\)\.config' "$fx/log" || true)"
+
+# --- case v4: a failing checker stops the run ------------------------------
+
+verify_fixture evalfail
+verify_set_drv geekom cur aaa
+verify_set_drv geekom base aaa
+verify_set_drv hplaptop cur bbb
+verify_set_drv hplaptop base bbb
+export STUB_VERIFY_EVALFAIL_MATCH=sops-check.nix
+run_verify --matrix-file "$fx/matrix.json"
+check_eq "verify evalfail: exit non-zero" 1 "$RC"
+if [ -e "$fx/matrix.json" ]; then
+  fail "verify evalfail: matrix written despite failure"
+else
+  pass "verify evalfail: no matrix file"
+fi
+check_eq "verify evalfail: self-test evaluated before the failing gate" 1 \
+  "$(grep -c 'registry-check-test.nix' "$fx/log")"
+
+# --- case v5: --changed-json keeps stdout pure -----------------------------
+
+verify_fixture changedjson
+verify_set_drv geekom cur aaa
+verify_set_drv geekom base zzz
+verify_set_drv hplaptop cur bbb
+verify_set_drv hplaptop base bbb
+run_verify --changed-json --matrix-hosts geekom,hplaptop
+check_eq "verify --changed-json: exit 0" 0 "$RC"
+check_eq "verify --changed-json: stdout is the bare array" '["geekom"]' "$VOUT"
+case "$VERR" in
+  *"== format check"*) pass "verify --changed-json: step banners went to stderr" ;;
+  *) fail "verify --changed-json: step banners missing from stderr" ;;
+esac
+case "$VERR" in
+  *"== registry check"*) pass "verify --changed-json: checker output went to stderr" ;;
+  *) fail "verify --changed-json: checker output missing from stderr" ;;
+esac
+case "$VOUT" in
+  *"== "*|*'{"ok":true}'*|*"unchanged vs"*) fail "verify --changed-json: stdout contaminated" ;;
+  *) pass "verify --changed-json: stdout carries only the array" ;;
+esac
+
+# --- case v6: untracked files warn before anything runs --------------------
+
+verify_fixture untracked
+verify_set_drv geekom cur aaa
+verify_set_drv geekom base aaa
+verify_set_drv hplaptop cur bbb
+verify_set_drv hplaptop base bbb
+STUB_UNTRACKED="features/new.nix"
+RC=0
+VOUT="$(cd "$repo_root" && ./scripts/verify.sh 2>"$fx/err")" || RC=$?
+VERR="$(cat "$fx/err")"
+check_eq "verify untracked: exit 0" 0 "$RC"
+case "$VERR" in
+  *"WARNING: untracked files"*) pass "verify untracked: warning printed" ;;
+  *) fail "verify untracked: warning missing" ;;
+esac
+case "$VERR" in
+  *"features/new.nix"*) pass "verify untracked: path named" ;;
+  *) fail "verify untracked: path not named" ;;
+esac
+# The warning goes to stderr and the step banner to stdout, so ordering is only
+# meaningful over the merged stream — which is also what a human or CI sees.
+{ cat "$fx/err"; printf '%s\n' "$VOUT"; } >"$fx/merged"
+warn_at="$(first_line 'WARNING: untracked files' "$fx/merged")"
+fmt_at="$(first_line '== format check' "$fx/merged")"
+if [ -n "$warn_at" ] && [ -n "$fmt_at" ] && [ "$warn_at" -lt "$fmt_at" ]; then
+  pass "verify untracked: warning precedes the first gate"
+else
+  fail "verify untracked: warning not first (warn=$warn_at fmt=$fmt_at)"
+fi
 
 # --- verdict -----------------------------------------------------------------
 
