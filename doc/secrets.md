@@ -117,15 +117,14 @@ Rules that have bitten once already:
 - **Adding a new secret key** is the same `sops` edit, plus one
   `sops.secrets.<NAME>` entry in `features/dev/nixos.nix` (and an export or
   consumer wherever it is read).
-  **Caveat, verified 2026-09-18:** sops-nix's eval-time check
-  (`validateSopsFiles`, default on) only throws when the declared sops *file* is
-  missing or outside the store — it never looks at the ciphertext's keys. So a
-  spelling mismatch between `sops.secrets.<NAME>` and the ciphertext keys
-  evaluates green (geekom did, with `TYPESAFE_API_KEY` declared under no such
-  ciphertext key). After adding a key, grep the decrypted file against the
-  declarations: `sops -d secrets/andrea/secrets.yaml | grep -o '^[A-Z_]*'` vs
-  the `sops.secrets.*` block in dev.nix. A mismatch surfaces only at activation
-  — days later on a rebuild-only machine.
+  **This is now checked statically.** sops-nix's own eval-time check
+  (`validateSopsFiles`, default on) only proves the declared sops *file* exists
+  — it never looks at the ciphertext's keys, so a spelling mismatch used to
+  evaluate green and surface only at activation, days later. The
+  `features/sops-check.nix` gate closes that gap: it reads the ciphertext (whose `ENC[...]`
+  values need no key) and `./scripts/verify.sh` fails when a declared key is
+  absent, a value is not `ENC[...]` (a plaintext leak), or a ciphertext key no
+  host declares. Diagnostics name the file and the key, never the value.
 - **Rotating a credential**: edit the value via `sops`, commit — a new data
   key is generated on every save, so rewrapping to all recipients happens
   automatically. Recipient *changes* (a new or rotated host key) additionally

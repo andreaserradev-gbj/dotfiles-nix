@@ -4,7 +4,7 @@
   most common footgun; see [doc/workflow.md](workflow.md) and `check-hosts.sh`'s
   untracked-file warning.
 - **`/etc/nixos/*` is vestigial once you're on `--flake`.** Every rebuild alias
-  here targets this flake — the `nh` ones through `NH_FLAKE`, `nfu`/`nfc` with an
+  here targets this flake — the `nh` ones through `NH_FLAKE`, `nfu` with an
   explicit `--flake` — so this repo is authoritative and the stale files can go;
   see [doc/workflow.md](workflow.md), "Cleaning up `/etc/nixos`".
 - **Stale running shell after a switch.** Any rebuild that relocates binaries
@@ -15,7 +15,8 @@
   activation hook clears `~/.cache/nvim/luac` on every switch; the manual
   escape hatch is the same `rm -rf`.
 - **`nix flake check` does not check `nixosConfigurations`.** Use
-  `./scripts/check-hosts.sh` ([doc/workflow.md](workflow.md)).
+  `./scripts/verify.sh`; it runs the static gates and then host evaluation
+  through `./scripts/check-hosts.sh` ([doc/workflow.md](workflow.md)).
 - **geekom: the Razer Basilisk V3 intermittently fails USB enumeration at
   cold boot, on ANY port** — the mouse's own controller misses the kernel's ~4 s
   retry window at power-on, and the kernel never retries, so it stays dead until

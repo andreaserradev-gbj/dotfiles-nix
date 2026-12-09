@@ -97,7 +97,7 @@ it over the tab; quitting the program ends the terminal and closes the peek.
 `nfb` ([scripts/nfb.sh](../scripts/nfb.sh)) owns both pins, from the release
 manifests (`https://releases.herdr.dev/{app,core}/latest.json`) rather than the
 GitHub API — there is no tag to rewrite in `flake.nix` and no flake input to
-re-lock, so a bump touches `tool-pins.json` only.
+re-lock, so a bump touches `tool-pins.json` (version, url, hash) only.
 
 Two things are special about this pair:
 

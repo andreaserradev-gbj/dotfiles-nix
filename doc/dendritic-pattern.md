@@ -236,16 +236,19 @@ The recipe for the registry layout this doc describes:
    feature, or from the host file for a host-specific one. Keep the seam
    module in `commonModules` even if only one host enables it, so the option
    stays visible everywhere.
-4. Run the registry check, then `./scripts/check-hosts.sh`: it marks every host
-   against `origin/verified`, and `--expect-unchanged <host>` makes an unnamed
-   move fail the gate. Nothing is recorded in the repo, so a named move needs no
-   extra step.
+4. Run `./scripts/verify.sh` (it includes the registry check), then read its
+   host lines: each is marked against `origin/verified`, and
+   `--expect-unchanged <host>` makes an unnamed move fail the gate. Nothing is
+   recorded in the repo, so a named move needs no extra step.
 
 > **A registry entry nobody names is dead code.** `deadnix --fail` flags
 > unused `let` bindings and unused lambda patterns — it does **not** flag an
 > unused attrset entry, so an orphaned registry entry is invisible to it. That
 > is what `features/registry-check.nix` is for: it fails, naming the orphans,
-> when a registered feature is named by no consumer.
+> when a registered feature is named by no consumer. The scanner behind it
+> (`registry-check-lib.nix`) has its own negative-control suite
+> (`registry-check-test.nix`), run by `scripts/verify.sh`: it fails when the
+> checker stops catching what it exists to catch.
 
 ## See also
 

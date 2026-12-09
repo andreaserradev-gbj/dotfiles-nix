@@ -75,6 +75,8 @@ modules/home/          one module per tool (zsh, git, neovim, …) — Nix modul
 features/              the feature registry — where each feature lives, by name
   registry.nix           plain attrset of paths; a path adds no level to the import graph
   registry-check.nix     fails when a registered feature is named by no consumer
+  registry-check-lib.nix the pure scanner behind it; -test.nix pins the scanner's behaviour
+  sops-check.nix         fails when a declared sops.secrets key is absent or plaintext
   <name>/nixos.nix       docker, gaming, dev, loopback-rebuild — one seam each
   desktop/               nixos.nix, home.nix, gtk.nix — the desktop feature
   niri/                  nixos.nix, home.nix, mime.nix — the niri session (host-imported)
@@ -82,9 +84,11 @@ config/<tool>/…        verbatim assets referenced by the modules (nvim tree,
                        bat theme, fastfetch, zellij, niri session script) — 100% non-Nix
 doc/                   the documentation set — see the index below
   dendritic-pattern.md  features and `local.*` seams, the feature registry, and the import-order property
-scripts/changed-hosts.sh  which hosts moved since `verified` — CI's build matrix
-scripts/check-hosts.sh the multi-host gate: every host vs `origin/verified`, `--expect-unchanged <host>` to guard one
-scripts/nfb.sh         bump the pinned tools in modules/home/tool-pins.json
+scripts/check-hosts.sh the multi-host gate AND CI's build matrix: every host vs `origin/verified`,
+                       `--expect-unchanged <host>` to guard one, `--matrix-file` for the build set
+scripts/verify.sh      the static gate (format, lint, shell + Python tests, pure-Nix checkers,
+                       host evaluation) — what CI runs and `nfc` calls
+scripts/nfb.sh         bump the pinned tools (version, url, hash) in modules/home/tool-pins.json
 scripts/pre-commit     git hook: `nixfmt --check` on staged .nix — self-installed by .envrc
 statix.toml            statix (Nix linter) config — applies in CI and devShell
 templates/devshell/    per-project dev shell template

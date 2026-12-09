@@ -395,6 +395,7 @@ for tool in "${all_tools[@]}"; do
   bump_tool "$tool"
 done
 
-# A move is reported by check-hosts.sh against `verified`; nothing is recorded.
-printf 'next: git diff -> ./scripts/check-hosts.sh -> nrp -> PR per doc/workflow.md\n'
+# A move is reported by verify.sh's host evaluation against `verified`; nothing
+# is recorded in the repo.
+printf 'next: git diff -> ./scripts/verify.sh -> nrp -> PR per doc/workflow.md\n'
 exit "$failed"
