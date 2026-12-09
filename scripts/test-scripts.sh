@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# test-scripts.sh — PATH-stubbed tests for scripts/check-hosts.sh (nfb.sh cases
-# arrive with Sub-PRD 02). `git` and `nix` are stubs in a temp bin dir prepended
+# test-scripts.sh — PATH-stubbed tests for scripts/check-hosts.sh, scripts/nfb.sh
+# and scripts/verify.sh. `git` and `nix` are stubs in a temp bin dir prepended
 # to PATH, so nothing here touches the network, the store, or the real flake:
 # every case states its own fixture and asserts on exit code, stdout and the
 # emitted matrix. Runs in seconds, anywhere the devShell does.

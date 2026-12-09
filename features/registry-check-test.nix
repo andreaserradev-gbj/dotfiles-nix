@@ -37,7 +37,7 @@ let
     nixos = builtins.listToAttrs (
       map (name: {
         inherit name;
-        value = ../../features/dev/nixos.nix;
+        value = ./dev/nixos.nix;
       }) names
     );
   };
@@ -156,17 +156,16 @@ let
       name = "accept: path list entry";
       ok = accepted {
         registry.home.multi = [
-          ../../features/dev/nixos.nix
-          ../../features/niri/nixos.nix
+          ./dev/nixos.nix
+          ./niri/nixos.nix
         ];
         files = [ (consumer "{ x = features.home.multi; }\n") ];
       };
     }
     {
-      # The regression this fixes: `++ stack` instead of `++ below` on brace
-      # increments left stale frames underneath, so a nested `{ ... }` inside an
-      # interpolation left the scanner believing it was still interpolating —
-      # the rest of the line leaked as code and a later string was not stripped.
+      # Pins the invariant: a `{ ... }` block inside an interpolation changes
+      # that frame's depth only, so the scanner stays in `interp` until the
+      # matching `}` and the string tail after it is still stripped.
       name = "scan: nested braces in interpolation stay code, then the string tail is stripped";
       ok =
         let
