@@ -164,6 +164,11 @@
       # sops / ssh-to-age / age are here so secret edits (sops
       # secrets/andrea/secrets.yaml, recipient rekeying, key inspection) need no
       # ad-hoc `nix shell`; hosts do not need them at runtime.
+      #
+      # jq and python3 are pinned here rather than taken from the host: the pin
+      # bump script writes tool-pins.json through jq, and the shell tests drive
+      # a `[ -t 0 ]` prompt through python3's pty, so `nix develop -c` is what
+      # makes those run identically on NixOS, macOS and an Ubuntu runner.
       devShells = forAllSystems (system: {
         default = nixpkgs.legacyPackages.${system}.mkShellNoCC {
           packages = with nixpkgs.legacyPackages.${system}; [
@@ -177,6 +182,8 @@
             sops
             ssh-to-age
             age
+            jq
+            python3
           ];
         };
       });
