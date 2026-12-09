@@ -15,7 +15,7 @@ let
   pins = (builtins.fromJSON (builtins.readFile ./tool-pins.json))."herdr-core";
   version = pins.version;
   src = {
-    url = "https://releases.herdr.dev/core/${version}/herdr-core-linux-x86_64.tar.gz";
+    url = pins.url;
     hash = pins."x86_64-linux";
   };
 in

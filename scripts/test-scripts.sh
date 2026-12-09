@@ -255,7 +255,362 @@ else
   fail "untracked: warning not before evaluation (warn=$warn_at eval=$eval_at)"
 fi
 
+# --- nfb.sh fixture group ----------------------------------------------------
+#
+# Each case gets its own copy of the repo pieces nfb.sh touches, its own stub bin
+# dir, and its own release fixtures. Prompts are driven through a real pty, so
+# nfb.sh needs no test-only branch: `[ -t 0 ]` is decided by the kernel.
+
+nfb_bin="$tmpdir/nfb-bin"
+mkdir -p "$nfb_bin"
+
+cat >"$nfb_bin/uname" <<'STUB'
+#!/usr/bin/env bash
+if [ "${1:-}" = -m ]; then
+  printf '%s\n' "${STUB_ARCH:-x86_64}"
+  exit 0
+fi
+exec /bin/uname "$@"
+STUB
+
+cat >"$nfb_bin/git" <<'STUB'
+#!/usr/bin/env bash
+case "$1 ${2:-}" in
+  "status --short") exit 0 ;;
+  *) echo "stub git: unsupported invocation: $*" >&2; exit 1 ;;
+esac
+STUB
+
+# nix: only the two subcommands nfb.sh uses. Hashes are synthetic but stable, so
+# a fixture can state the exact SRI it expects.
+cat >"$nfb_bin/nix" <<'STUB'
+#!/usr/bin/env bash
+for last; do :; done
+case "$*" in
+  "hash convert --hash-algo sha256 --from base16 --to sri "*)
+    printf 'sha256-%s-sri\n' "$last"
+    ;;
+  "store prefetch-file --json --hash-type sha256 "*)
+    printf '%s\n' "$last" >>"$STUB_NFB/prefetch.log"
+    f="$STUB_NFB/prefetch/$(basename "$last")"
+    if [ ! -f "$f" ]; then
+      echo "error: unable to download '${last}': stub has no such asset" >&2
+      exit 1
+    fi
+    printf '{"hash":"%s"}\n' "$(cat "$f")"
+    ;;
+  *)
+    echo "stub nix: unsupported invocation: $*" >&2
+    exit 1
+    ;;
+esac
+STUB
+
+# wget: the release sources are file lookups, so each case states its own
+# upstream reality by writing (or omitting) the file.
+cat >"$nfb_bin/wget" <<'STUB'
+#!/usr/bin/env bash
+out=""
+url=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -qO) out="$2"; shift 2 ;;
+    -qO-) shift ;;
+    --timeout=* | --tries=*) shift ;;
+    -*) shift ;;
+    *)
+      url="$1"
+      shift
+      ;;
+  esac
+done
+case "$url" in
+  https://releases.herdr.dev/core/latest.json) f="$STUB_NFB/manifest-core.json" ;;
+  https://releases.herdr.dev/app/latest.json) f="$STUB_NFB/manifest-app.json" ;;
+  https://api.github.com/repos/can1357/oh-my-pi/releases/latest) f="$STUB_NFB/gh-omp.json" ;;
+  https://api.github.com/repos/herdrdev/herdr/releases/latest) f="$STUB_NFB/gh-herdr.json" ;;
+  https://raw.githubusercontent.com/herdrdev/herdr/*) f="$STUB_NFB/asset.ts" ;;
+  *)
+    echo "wget: cannot resolve ${url}" >&2
+    exit 8
+    ;;
+esac
+if [ ! -f "$f" ]; then
+  echo "wget: 404 for ${url}" >&2
+  exit 8
+fi
+if [ -n "$out" ]; then cat "$f" >"$out"; else cat "$f"; fi
+STUB
+chmod +x "$nfb_bin/uname" "$nfb_bin/git" "$nfb_bin/nix" "$nfb_bin/wget"
+
+# pty_run.py REPLY CMD… — run CMD with stdin on a pty (so `[ -t 0 ]` is true),
+# answering every prompt with REPLY. Output of both streams is merged, because a
+# pty child has no separate stderr to merge for us.
+cat >"$tmpdir/pty_run.py" <<'PY'
+import os
+import pty
+import subprocess
+import sys
+
+reply = (sys.argv[1] + "\n").encode()
+master, slave = pty.openpty()
+proc = subprocess.Popen(sys.argv[2:], stdin=slave,
+                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+os.close(slave)
+# Canonical mode buffers these; the child consumes one line per prompt.
+os.write(master, reply * 16)
+out = proc.communicate()[0]
+os.close(master)
+sys.stdout.buffer.write(out)
+sys.exit(proc.returncode)
+PY
+
+# file_sha PATH — sha256 without assuming sha256sum (absent on macOS).
+if command -v sha256sum >/dev/null 2>&1; then
+  file_sha() { sha256sum "$1" | cut -d' ' -f1; }
+else
+  file_sha() { shasum -a 256 "$1" | cut -d' ' -f1; }
+fi
+
+# nfb_fixture NAME [ARCH] — a private checkout plus an empty release fixture dir.
+nfb_fixture() {
+  fx="$tmpdir/nfb-$1"
+  mkdir -p "$fx/repo/scripts" "$fx/repo/modules/home" "$fx/repo/config/omp"
+  mkdir -p "$fx/nfb/prefetch"
+  cp "$repo_root/scripts/nfb.sh" "$fx/repo/scripts/nfb.sh"
+  cp "$repo_root/modules/home/tool-pins.json" "$fx/repo/modules/home/tool-pins.json"
+  cp "$repo_root/config/omp/herdr-omp-agent-state.ts" \
+    "$fx/repo/config/omp/herdr-omp-agent-state.ts"
+  : >"$fx/nfb/prefetch.log"
+  printf '// HERDR_INTEGRATION_ID=omp\n// HERDR_INTEGRATION_VERSION=11\n' >"$fx/nfb/asset.ts"
+  export STUB_NFB="$fx/nfb"
+  export STUB_ARCH="${2:-x86_64}"
+}
+
+pin_set() { # TOOL KEY VALUE
+  local tmp
+  tmp="$(mktemp "$tmpdir/pin.XXXXXX")"
+  jq --indent 2 --arg t "$1" --arg k "$2" --arg v "$3" '.[$t][$k] = $v' \
+    "$fx/repo/modules/home/tool-pins.json" >"$tmp"
+  mv "$tmp" "$fx/repo/modules/home/tool-pins.json"
+}
+
+pin_get() { # TOOL KEY
+  jq -r --arg t "$1" --arg k "$2" '.[$t][$k] // empty' \
+    "$fx/repo/modules/home/tool-pins.json"
+}
+
+pin_hash() { # TOOL — the x86_64-linux hash (a key jq can only reach quoted)
+  jq -r --arg t "$1" '.[$t]["x86_64-linux"] // empty' \
+    "$fx/repo/modules/home/tool-pins.json"
+}
+
+pin_sha() { file_sha "$fx/repo/modules/home/tool-pins.json"; }
+asset_sha() { file_sha "$fx/repo/config/omp/herdr-omp-agent-state.ts"; }
+prefetch_count() { wc -l <"$fx/nfb/prefetch.log" | tr -d ' '; }
+
+# The hash the stub nix reports for a downloaded asset.
+stub_download() { # ASSET_NAME SRI
+  printf '%s\n' "$2" >"$STUB_NFB/prefetch/$1"
+}
+
+run_nfb() { # non-interactive: stdin from /dev/null
+  RC=0
+  OUT="$(cd "$fx/repo" && PATH="$nfb_bin:$PATH" bash scripts/nfb.sh 2>"$fx/err" </dev/null)" || RC=$?
+  ERR="$(cat "$fx/err")"
+}
+
+run_nfb_tty() { # REPLY — interactive; both streams arrive merged in OUT
+  RC=0
+  OUT="$(cd "$fx/repo" && PATH="$nfb_bin:$PATH" python3 -B "$tmpdir/pty_run.py" "$1" \
+    bash scripts/nfb.sh)" || RC=$?
+  ERR="$OUT"
+}
+
+# Release fixtures. Each case overwrites only what it needs to differ.
+gh_omp() { # TAG [DIGEST]
+  if [ -n "${2:-}" ]; then
+    printf '{"tag_name":"%s","assets":[{"name":"omp-linux-x64","digest":"%s"}]}\n' "$1" "$2" >"$STUB_NFB/gh-omp.json"
+  else
+    printf '{"tag_name":"%s","assets":[{"name":"omp-linux-x64"}]}\n' "$1" >"$STUB_NFB/gh-omp.json"
+  fi
+}
+gh_herdr() { # TAG [DIGEST]
+  if [ -n "${2:-}" ]; then
+    printf '{"tag_name":"%s","assets":[{"name":"herdr-linux-x86_64","digest":"%s"}]}\n' "$1" "$2" >"$STUB_NFB/gh-herdr.json"
+  else
+    printf '{"tag_name":"%s","assets":[{"name":"herdr-linux-x86_64"}]}\n' "$1" >"$STUB_NFB/gh-herdr.json"
+  fi
+}
+manifest_core() { # VERSION SHA256_HEX
+  printf '{"version":"%s","targets":{"linux-x86_64":{"url":"https://releases.herdr.dev/core/%s/herdr-core-linux-x86_64.tar.gz","sha256":"%s"}}}\n' \
+    "$1" "$1" "$2" >"$STUB_NFB/manifest-core.json"
+}
+manifest_app() { # VERSION SHA256_HEX [CORE_MIN]
+  if [ -n "${3:-}" ]; then
+    printf '{"version":"%s","core_min":"%s","targets":{"linux-x86_64":{"url":"https://releases.herdr.dev/app/%s/herdr-app-linux-x86_64.tar.gz","sha256":"%s"}}}\n' \
+      "$1" "$3" "$1" "$2" >"$STUB_NFB/manifest-app.json"
+  else
+    printf '{"version":"%s","targets":{"linux-x86_64":{"url":"https://releases.herdr.dev/app/%s/herdr-app-linux-x86_64.tar.gz","sha256":"%s"}}}\n' \
+      "$1" "$1" "$2" >"$STUB_NFB/manifest-app.json"
+  fi
+}
+
+# --- case 1: non-TTY reports and writes nothing ------------------------------
+
+nfb_fixture non-tty
+manifest_core 0.2.0 aa01
+manifest_app 0.2.0 bb01 0.1.11
+gh_omp v20.0.0 sha256:cc01
+gh_herdr v0.10.0 sha256:dd01
+before_pins="$(pin_sha)"
+before_asset="$(asset_sha)"
+run_nfb
+check_eq "nfb non-TTY: exit 0" 0 "$RC"
+check_eq "nfb non-TTY: pin file untouched" "$before_pins" "$(pin_sha)"
+check_eq "nfb non-TTY: vendored asset untouched" "$before_asset" "$(asset_sha)"
+case "$OUT" in
+  *"herdr-core: 0.1.23 -> 0.2.0 available (not applied: no TTY)"*)
+    pass "nfb non-TTY: reports the core bump"
+    ;;
+  *) fail "nfb non-TTY: core bump not reported" ;;
+esac
+check_eq "nfb non-TTY: no prefetch without a prompt" 0 "$(prefetch_count)"
+
+# --- case 2: herdr-app core_min refusal -------------------------------------
+
+nfb_fixture core-min
+manifest_core 0.0.1 aa02
+manifest_app 0.2.0 bb02 0.1.11
+gh_omp v19.4.9 sha256:cc02
+gh_herdr v0.9.5 sha256:dd02
+# The pinned core is older than the app's core_min; the core itself is current,
+# so only the app offers a bump — and it must be refused.
+pin_set herdr-core version 0.0.1
+# No app asset staged: the core_min guard must refuse before any download, so
+# reaching the fetch would be a different failure than the one under test.
+before_pins="$(pin_sha)"
+run_nfb_tty y
+check_eq "nfb core_min: exit 1" 1 "$RC"
+check_eq "nfb core_min: pin file untouched" "$before_pins" "$(pin_sha)"
+check_eq "nfb core_min: nothing downloaded" 0 "$(prefetch_count)"
+case "$OUT" in
+  *"needs herdr-core >= 0.1.11"*) pass "nfb core_min: refusal names the constraint" ;;
+  *) fail "nfb core_min: refusal message missing" ;;
+esac
+
+# --- case 3: published digest disagrees with the bytes ----------------------
+
+nfb_fixture hash-mismatch
+manifest_core 0.1.23 aa03
+manifest_app 0.1.21 bb03 0.1.11
+gh_omp v20.0.0 sha256:cc03
+gh_herdr v0.9.5 sha256:dd03
+stub_download omp-linux-x64 sha256-somethingelse-sri
+before_pins="$(pin_sha)"
+run_nfb_tty y
+check_eq "nfb hash mismatch: exit 1" 1 "$RC"
+check_eq "nfb hash mismatch: pin file untouched" "$before_pins" "$(pin_sha)"
+case "$OUT" in
+  *"digest sha256-cc03-sri != downloaded sha256-somethingelse-sri"*)
+    pass "nfb hash mismatch: names both hashes"
+    ;;
+  *) fail "nfb hash mismatch: message missing" ;;
+esac
+
+# --- case 4: aarch64-darwin skips the cross-check ---------------------------
+
+nfb_fixture darwin arm64
+manifest_core 0.1.23 aa04
+manifest_app 0.1.21 bb04 0.1.11
+gh_omp v20.0.0 sha256:cc04
+gh_herdr v0.9.5 sha256:dd04
+run_nfb_tty y
+check_eq "nfb darwin: exit 0" 0 "$RC"
+check_eq "nfb darwin: writes the pin" "20.0.0" "$(pin_get omp version)"
+check_eq "nfb darwin: records the published digest" "sha256-cc04-sri" "$(pin_hash omp)"
+check_eq "nfb darwin: skips every prefetch" 0 "$(prefetch_count)"
+case "$OUT" in
+  *"arm64 — asset digests will not be cross-checked"*) pass "nfb darwin: notices the skipped check" ;;
+  *) fail "nfb darwin: notice missing" ;;
+esac
+
+# --- case 5: no published digest prefetches exactly once --------------------
+
+nfb_fixture no-digest
+manifest_core 0.1.23 aa05
+manifest_app 0.1.21 bb05 0.1.11
+gh_omp v20.0.0
+gh_herdr v0.9.5 sha256:dd05
+stub_download omp-linux-x64 sha256-prefetched05-sri
+run_nfb_tty y
+check_eq "nfb no digest: exit 0" 0 "$RC"
+check_eq "nfb no digest: prefetched exactly once" 1 "$(prefetch_count)"
+check_eq "nfb no digest: pin records the fetched hash" \
+  "sha256-prefetched05-sri" "$(pin_hash omp)"
+
+# --- case 6: vendored-asset guard failure aborts before any write -----------
+
+nfb_fixture guard-fail
+manifest_core 0.1.23 aa06
+manifest_app 0.1.21 bb06 0.1.11
+gh_omp v19.4.9 sha256:cc06
+gh_herdr v0.10.0 sha256:dd06
+stub_download herdr-linux-x86_64 sha256-dd06-sri
+printf '// some other file entirely\n' >"$STUB_NFB/asset.ts"
+before_pins="$(pin_sha)"
+before_asset="$(asset_sha)"
+run_nfb_tty y
+check_eq "nfb guard fail: exit 1" 1 "$RC"
+check_eq "nfb guard fail: pin file untouched" "$before_pins" "$(pin_sha)"
+check_eq "nfb guard fail: vendored asset untouched" "$before_asset" "$(asset_sha)"
+case "$OUT" in
+  *"does not match guard"*) pass "nfb guard fail: guard named" ;;
+  *) fail "nfb guard fail: guard message missing" ;;
+esac
+
+# --- case 7: a full successful bump of all four tools -----------------------
+
+nfb_fixture success
+manifest_core 0.2.0 aa07
+# No core_min in this manifest: the key must be REMOVED, not left stale.
+manifest_app 0.2.0 bb07
+gh_omp v20.0.0 sha256:cc07
+gh_herdr v0.10.0 sha256:dd07
+stub_download herdr-core-linux-x86_64.tar.gz sha256-aa07-sri
+stub_download herdr-app-linux-x86_64.tar.gz sha256-bb07-sri
+stub_download omp-linux-x64 sha256-cc07-sri
+stub_download herdr-linux-x86_64 sha256-dd07-sri
+run_nfb_tty y
+check_eq "nfb success: exit 0" 0 "$RC"
+check_eq "nfb success: core version" "0.2.0" "$(pin_get herdr-core version)"
+check_eq "nfb success: core url" \
+  "https://releases.herdr.dev/core/0.2.0/herdr-core-linux-x86_64.tar.gz" \
+  "$(pin_get herdr-core url)"
+check_eq "nfb success: core hash" "sha256-aa07-sri" "$(pin_hash herdr-core)"
+check_eq "nfb success: app version" "0.2.0" "$(pin_get herdr-app version)"
+check_eq "nfb success: app core_min removed" "" "$(pin_get herdr-app core_min)"
+check_eq "nfb success: omp url" \
+  "https://github.com/can1357/oh-my-pi/releases/download/v20.0.0/omp-linux-x64" \
+  "$(pin_get omp url)"
+check_eq "nfb success: omp hash" "sha256-cc07-sri" "$(pin_hash omp)"
+check_eq "nfb success: herdr url" \
+  "https://github.com/herdrdev/herdr/releases/download/v0.10.0/herdr-linux-x86_64" \
+  "$(pin_get herdr url)"
+check_eq "nfb success: vendored asset re-vendored" \
+  "// HERDR_INTEGRATION_VERSION=11" \
+  "$(grep -m1 '^// HERDR_INTEGRATION_VERSION=' "$fx/repo/config/omp/herdr-omp-agent-state.ts")"
+case "$OUT" in
+  *"re-vendored"*) pass "nfb success: marker change reported" ;;
+  *) fail "nfb success: marker change not reported" ;;
+esac
+case "$OUT" in
+  *"npx skills add herdrdev/herdr"*) pass "nfb success: npx reminder kept" ;;
+  *) fail "nfb success: npx reminder missing" ;;
+esac
+
 # --- verdict -----------------------------------------------------------------
+
 
 if [ "$fails" -ne 0 ]; then
   printf '\n%d check(s) failed\n' "$fails" >&2

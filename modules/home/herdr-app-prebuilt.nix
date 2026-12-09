@@ -29,7 +29,7 @@ let
   pins = (builtins.fromJSON (builtins.readFile ./tool-pins.json))."herdr-app";
   version = pins.version;
   src = {
-    url = "https://releases.herdr.dev/app/${version}/herdr-app-linux-x86_64.tar.gz";
+    url = pins.url;
     hash = pins."x86_64-linux";
   };
 in

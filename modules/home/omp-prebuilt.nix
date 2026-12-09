@@ -27,7 +27,7 @@ let
   pins = (builtins.fromJSON (builtins.readFile ./tool-pins.json)).omp;
   version = pins.version;
   src = {
-    url = "https://github.com/can1357/oh-my-pi/releases/download/v${version}/omp-linux-x64";
+    url = pins.url;
     hash = pins."x86_64-linux";
   };
 in
