@@ -13,10 +13,10 @@ exception: with no checkout and no `nh`, her `nrb` and `ngca` come from
 | `nrs`                 | `nh os switch --ask`   | build, show diff, ask, then activate **and** set the boot default  |
 | `nrt`                 | `nh os test`           | activate now, don't touch the bootloader — a reboot reverts it     |
 | `nrb`                 | `nh os boot`           | stage for next boot, don't activate now                            |
-| `nfu`                 | shell function         | bump every input, then re-record the drvPath baseline             |
+| `nfu`                 | shell function         | bump every input (`check-hosts.sh` then reports which hosts moved) |
 | `nfud`                | shell function         | dry run of `nfu`: diff the would-be lock update, write nothing     |
-| `nfb`                 | `scripts/nfb.sh`       | bump omp/herdr to upstream's latest release, then re-record the baseline |
-| `nfc`                 | `nix flake check`      | validate the flake without building a system                       |
+| `nfb`                 | `scripts/nfb.sh`       | bump the four pinned tools (version, url, hash) to their latest release |
+| `nfc`                 | `scripts/verify.sh`    | the whole static gate: format, lint, tests, pure-Nix checks, host eval |
 | `nfi` / `nfp`         | `nix flake init -t …`  | drop the devshell / python-devshell template into the current project |
 | `ngl` / `ngd` / `ngc` | shell functions        | list / diff / interactively delete generations                     |
 | `ngca`                | `nh clean all` + prune | bulk GC keeping the newest, then prune the boot menu               |
@@ -133,9 +133,11 @@ decide what to build; there is no second baseline file.
 [.github/workflows/ci.yml](../.github/workflows/ci.yml) runs the same gate on
 GitHub for every push to `main` and every PR, in four stages:
 
-1. **evaluate** — on an x86_64 runner: `nix fmt -- --ci` (format check, fails
-   on an unformatted file), `statix check .`, `deadnix --fail`, `shellcheck`,
-   and `./scripts/check-hosts.sh`. The eval step is the same gate as above, on
+1. **evaluate** — on an x86_64 runner: one `./scripts/verify.sh` call, the same
+   entrypoint `nfc` runs. It does the format check, `statix`/`deadnix`/
+   `shellcheck`, the shell and Python test suites, the pure-Nix checkers
+   (`registry-check`, `sops-check`) with their negative-control self-tests, and
+   `./scripts/check-hosts.sh`. The eval step is the same gate as above, on
    purpose: evaluation is architecture-independent, so a host of either arch is
    covered from one runner.
    In a fresh CI checkout every file is git-tracked, so the format check covers
@@ -143,8 +145,9 @@ GitHub for every push to `main` and every PR, in four stages:
    (treefmt's git walk) and then only the pre-commit hook covers the staged set.
 
    **The two linters run here and nowhere else.** The pre-commit hook runs
-   `nixfmt` alone, so CI is the only place `statix` or `deadnix` can fail a
-   change — locally they are devShell tools you have to invoke yourself.
+   `nixfmt` alone, so CI (and `nfc`, which runs the same script) is the only
+   place `statix` or `deadnix` can fail a change — nothing invokes them for you
+   otherwise, they are just devShell tools.
    `deadnix` needs `--fail` to be a gate at all: without it it reports findings
    and still exits 0. Both come from the flake's devShell, so CI and
    `nix develop` run the same pinned versions, and `statix.toml`'s
@@ -156,13 +159,13 @@ GitHub for every push to `main` and every PR, in four stages:
    build runners.
 
    **The matrix only contains hosts whose `drvPath` actually moved.**
-   `scripts/changed-hosts.sh` compares each candidate host against the same
-   host on `verified` — the last commit whose build passed — and emits the
-   movers as a JSON array. An identical `drvPath` is not a guess that the host
-   is fine: it is the *same derivation*, and that derivation already built
-   green, so rebuilding it proves nothing. A doc- or CI-only change moves no
-   host and skips the matrix entirely; a `flake.lock` bump moves every host and
-   skips nothing. Measured: geekom alone is ~6 minutes of closure download.
+   `scripts/check-hosts.sh --matrix-file` compares each candidate host against
+   the same host on `verified` — the last commit whose build passed — and emits
+   the movers as a JSON array from the SAME evaluation pass that gated them.
+   An identical `drvPath` is not a guess that the host is fine: it is the *same
+   derivation*, and that derivation already built green, so rebuilding it
+   proves nothing. A doc- or CI-only change moves no host and skips the matrix
+   entirely; a `flake.lock` bump moves every host and skips nothing. Measured: geekom alone is ~6 minutes of closure download.
 
    The baseline is `verified`, not `main`, deliberately. `main` can hold a
    commit whose build is still running or has failed; comparing against it

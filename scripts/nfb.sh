@@ -1,11 +1,15 @@
 #!/usr/bin/env bash
-# nfb.sh — bump the pinned upstream tools (omp, herdr, herdr-app, herdr-core) to
-# their latest release: modules/home/tool-pins.json (version + the x86_64-linux
-# hash) and each tool's vendored assets. Every tool is PIN-ONLY: no host has a
-# flake input for any of them, so there is no `?ref=` to rewrite and no lock to
-# re-resolve. TTY-interactive by design — the git diff is the review surface —
-# and with no TTY the bump loop reports and writes nothing. It never runs
-# `nix flake update`: that stays `nfu`'s job.
+# nfb.sh — bump the pinned upstream tools (herdr-core, herdr-app, omp, herdr) to
+# their latest release: modules/home/tool-pins.json (version, download url and the
+# x86_64-linux hash) and each tool's vendored assets. Every tool is PIN-ONLY: no
+# host has a flake input for any of them, so there is no `?ref=` to rewrite and no
+# lock to re-resolve. TTY-interactive by design — the git diff is the review
+# surface — and with no TTY the bump loop reports and writes nothing. It never
+# runs `nix flake update`: that stays `nfu`'s job.
+#
+# Two release SOURCES behind one engine: GitHub releases (omp, herdr) and the
+# releases.herdr.dev manifests (herdr-core, herdr-app). Only the two adapter
+# operations below know which; the engine does not.
 #
 # Exit codes: 0 ran to completion (applied, declined, or nothing new);
 #             1 a check or an apply failed, or a dependency is missing;
@@ -14,15 +18,16 @@ set -euo pipefail
 
 usage() {
   cat <<'EOF'
-nfb — bump the pinned tools (omp, herdr, herdr-app, herdr-core) to their latest
+nfb — bump the pinned tools (herdr-core, herdr-app, omp, herdr) to their latest
 upstream release.
 
 usage: nfb.sh [--help]
 
 For each tool in turn: reports whether a newer release exists and, on a TTY,
-asks before writing. A bump updates modules/home/tool-pins.json (version + the
-x86_64-linux hash) and re-vendors each tool's vendored assets (herdr's agent
-asset). Nothing touches flake.nix or flake.lock: all four are pin-only.
+asks before writing. A bump updates modules/home/tool-pins.json (version, the
+download url and the x86_64-linux hash) and re-vendors each tool's vendored
+assets (herdr's agent asset). Nothing touches flake.nix or flake.lock: all four
+are pin-only.
 Without a TTY it only reports.
 
 herdr-app and herdr-core come from releases.herdr.dev manifests, not the GitHub
@@ -70,8 +75,25 @@ pins_file="modules/home/tool-pins.json"
 tmpdir="$(mktemp -d)"
 trap 'rm -rf "$tmpdir"' EXIT
 
-# Tool table. Order matters only for the prompts (omp first, the fast-moving one).
-tools=(omp herdr)
+# Tool table and execution order. ORDER IS LOAD-BEARING: the core is bumped
+# before the app, because the app's `core_min` guard compares against the core
+# that will be pinned. Bumping the app first would either refuse a legitimate
+# pair or accept an unusable one. omp then herdr keeps the prompts in the order
+# users are used to.
+all_tools=(herdr-core herdr-app omp herdr)
+
+declare -A source_kind=(
+  [herdr-core]=manifest
+  [herdr-app]=manifest
+  [omp]=github
+  [herdr]=github
+)
+# Manifest tools: which manifest path on releases.herdr.dev publishes them.
+declare -A manifest_kind=(
+  [herdr-core]=core
+  [herdr-app]=app
+)
+# GitHub tools: repository and the release asset name pinned for x86_64-linux.
 declare -A slug=(
   [omp]=can1357/oh-my-pi
   [herdr]=herdrdev/herdr
@@ -113,6 +135,12 @@ fi
 fail() {
   printf '!! %s\n' "$1" >&2
   exit 1
+}
+
+# prefetch_sri URL — the SRI hash of that URL's bytes. Callers name the failure,
+# because only they know whether the fetch was a hash source or a cross-check.
+prefetch_sri() {
+  nix store prefetch-file --json --hash-type sha256 "$1" | jq -r .hash
 }
 
 # tool_has_vendored_assets TOOL — true when that tool declares vendored assets.
@@ -157,54 +185,144 @@ write_vendored_assets() {
   done
 }
 
-# ---- manifest-sourced tools: herdr-app / herdr-core ----
-#
-# These two are NOT GitHub releases. Each publishes a JSON manifest with the
-# version, a `core_min` (app only) and per-target `{url, sha256}` on
-# releases.herdr.dev. Same trust shape as the others: the pin is the record.
-#
-# ORDER IS LOAD-BEARING: the core is bumped before the app, because the app's
-# guard compares its `core_min` against the core that will be pinned. Bumping the
-# app first would either refuse a legitimate pair or accept an unusable one.
-manifest_tools=(herdr-core herdr-app)
-
-# manifest_latest TOOL — the release manifest, or fail.
-manifest_latest() {
-  local tool="$1" kind
-  case "$tool" in
-    herdr-app) kind=app ;;
-    herdr-core) kind=core ;;
-    *) fail "$tool: not a manifest-sourced tool" ;;
-  esac
-  wget -qO- --timeout=30 --tries=2 "https://releases.herdr.dev/${kind}/latest.json"
-}
-
 # semver_lt A B — true when A is strictly older than B, by dotted-numeric
 # comparison. `sort -V` is what knows that 0.1.9 < 0.1.23.
 semver_lt() {
   [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | head -1)" = "$1" ]
 }
 
-# manifest_bump TOOL — report or apply one manifest-sourced bump.
-manifest_bump() {
-  local tool="$1" rel cur new sri url hex h fetched tmp_pins core_min pinned_core
-  rel="$(manifest_latest "$tool")" || {
-    printf '!! %s: release manifest request failed\n' "$tool" >&2
-    failed=1
-    return 0
-  }
-  new="$(jq -er '.version' <<<"$rel")" || {
-    printf '!! %s: manifest carries no version\n' "$tool" >&2
-    failed=1
-    return 0
-  }
-  [[ $new =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
-    printf '!! %s: manifest version %s is not X.Y.Z\n' "$tool" "$new" >&2
-    failed=1
-    return 0
-  }
+# ---- release-source seam ----
+#
+# Two operations, one per source kind. Everything else in this file is
+# source-agnostic: a new source is these two functions plus a line in the tables
+# above. Both set globals rather than echoing, because the engine needs several
+# fields per call.
+#
+#   source_fetch_latest TOOL
+#     -> rel_json, rel_tag, rel_version; returns 1 (NON-FATAL, the caller
+#        reports and moves on) on a network error or a version/tag that is not
+#        X.Y.Z — one unreachable upstream must not stop the other three bumps.
+#
+#   source_resolve_asset TOOL
+#     -> asset_url, asset_sri, asset_core_min; EXITS 1 via fail() on anything it
+#        cannot prove, and only after that may the engine write.
+#
+# Asset hashing rule (one prefetch, always): a digest the source publishes is
+# converted and, on x86_64-linux, checked against ONE download; a source with no
+# digest downloads ONCE to produce the hash and is not then compared against
+# itself.
+
+source_fetch_latest() {
+  local tool="$1" api
+  rel_json="" rel_tag="" rel_version=""
+  case "${source_kind[$tool]}" in
+    manifest)
+      rel_json="$(wget -qO- --timeout=30 --tries=2 \
+        "https://releases.herdr.dev/${manifest_kind[$tool]}/latest.json")" || {
+        printf '!! %s: release manifest request failed\n' "$tool" >&2
+        return 1
+      }
+      rel_version="$(jq -er '.version' <<<"$rel_json" 2>/dev/null)" || {
+        printf '!! %s: manifest carries no version\n' "$tool" >&2
+        return 1
+      }
+      [[ $rel_version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+        printf '!! %s: manifest version %s is not X.Y.Z\n' "$tool" "$rel_version" >&2
+        return 1
+      }
+      # Only used to address vendored assets, which manifest tools do not have.
+      rel_tag="v${rel_version}"
+      ;;
+    github)
+      api="https://api.github.com/repos/${slug[$tool]}/releases/latest"
+      rel_json="$(wget -qO- --timeout=30 --tries=2 "$api")" || {
+        printf '!! %s: GitHub API request failed (%s)\n' "$tool" "$api" >&2
+        return 1
+      }
+      rel_tag="$(jq -er '.tag_name' <<<"$rel_json" 2>/dev/null)" || {
+        printf '!! %s: release JSON carries no tag_name\n' "$tool" >&2
+        return 1
+      }
+      # The tag is what the pin records and `nfb`'s own output shows; anything
+      # but vX.Y.Z is not a release this repo understands.
+      [[ $rel_tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+        printf '!! %s: release tag %s is not vX.Y.Z\n' "$tool" "$rel_tag" >&2
+        return 1
+      }
+      rel_version="${rel_tag#v}"
+      ;;
+  esac
+}
+
+source_resolve_asset() {
+  local tool="$1" name hex fetched
+  asset_url="" asset_sri="" asset_core_min=""
+  case "${source_kind[$tool]}" in
+    manifest)
+      # The manifest is the only corroboration a vendor-hosted asset has, so on
+      # a host that can build x86_64-linux the published hash is checked against
+      # the bytes. Elsewhere the manifest hash IS the pin (the Mac builds nothing).
+      asset_url="$(jq -er '.targets."linux-x86_64".url' <<<"$rel_json")" ||
+        fail "$tool: manifest has no linux-x86_64 target — nothing written"
+      hex="$(jq -er '.targets."linux-x86_64".sha256' <<<"$rel_json")" ||
+        fail "$tool: manifest has no linux-x86_64 sha256 — nothing written"
+      asset_sri="$(nix hash convert --hash-algo sha256 --from base16 --to sri "$hex")" ||
+        fail "$tool: cannot convert the manifest hash — nothing written"
+      if [ -n "$host_system" ]; then
+        fetched="$(prefetch_sri "$asset_url")" ||
+          fail "$tool: cannot fetch ${asset_url} — nothing written"
+        [ "$fetched" = "$asset_sri" ] ||
+          fail "$tool: manifest hash ${asset_sri} != downloaded ${fetched} — nothing written"
+        printf '   x86_64-linux: verified against the downloaded asset\n'
+      fi
+      # `// empty` makes an absent core_min read as the no-constraint case; a
+      # malformed manifest is not silently treated that way (jq -e fails).
+      asset_core_min="$(jq -r '.core_min // empty' <<<"$rel_json")"
+      ;;
+    github)
+      name="${asset[$tool]}"
+      if [ -z "$(jq -r --arg n "$name" '[.assets[]|select(.name==$n)][0].name // empty' <<<"$rel_json")" ]; then
+        fail "$tool: asset ${name} missing from ${rel_tag} — nothing written"
+      fi
+      asset_url="https://github.com/${slug[$tool]}/releases/download/${rel_tag}/${name}"
+      hex="$(jq -r --arg n "$name" '[.assets[]|select(.name==$n)][0].digest // empty' <<<"$rel_json")"
+      if [ -n "$hex" ]; then
+        asset_sri="$(nix hash convert --hash-algo sha256 --from base16 --to sri "${hex#sha256:}")" ||
+          fail "$tool: cannot convert the ${name} digest — nothing written"
+        if [ -n "$host_system" ]; then
+          fetched="$(prefetch_sri "$asset_url")" ||
+            fail "$tool: cannot fetch ${asset_url} — nothing written"
+          [ "$fetched" = "$asset_sri" ] ||
+            fail "$tool: ${name} digest ${asset_sri} != downloaded ${fetched} — nothing written"
+          printf '   x86_64-linux: verified against the downloaded asset\n'
+        fi
+      else
+        # No upstream digest: this one download IS the hash. Fetching again to
+        # compare it with itself would prove nothing and cost the whole asset.
+        printf '   no digest for %s; downloading to hash\n' "$name"
+        asset_sri="$(prefetch_sri "$asset_url")" ||
+          fail "$tool: cannot fetch ${asset_url} — nothing written"
+      fi
+      ;;
+  esac
+}
+
+# ---- the engine ----
+
+# bump_tool TOOL — report, confirm, verify, then write one tool's pin. Nothing
+# is written before every check for that tool has passed.
+bump_tool() {
+  local tool="$1" cur new reply pinned_core core_min tmp_pins
   cur="$(jq -r --arg t "$tool" '.[$t].version' "$pins_file")"
 
+  if ! source_fetch_latest "$tool"; then
+    failed=1
+    return 0
+  fi
+  new="$rel_version"
+
+  # String comparison, not semver ordering: unequal is offered, equal is current.
+  # The prompt shows both values, so a retracted/odd tag is visible there.
   if [ "$new" = "$cur" ]; then
     printf '%s: v%s (current)\n' "$tool" "$new"
     return 0
@@ -214,7 +332,6 @@ manifest_bump() {
     return 0
   fi
   printf 'bump %s %s -> %s ? [y/N] ' "$tool" "$cur" "$new"
-  local reply
   read -r reply || reply=""
   case "$reply" in
     [yY]*) ;;
@@ -224,144 +341,40 @@ manifest_bump() {
       ;;
   esac
 
-  # Resolved BEFORE the write: a manifest missing the linux-x86_64 target must
-  # leave the pin table untouched. The Mac cannot download the asset, so it
-  # hashes from the manifest alone (which is what the pin is, either way).
-  url="$(jq -er '.targets."linux-x86_64".url' <<<"$rel")" ||
-    fail "$tool: manifest has no linux-x86_64 target — nothing written"
-  hex="$(jq -er '.targets."linux-x86_64".sha256' <<<"$rel")" ||
-    fail "$tool: manifest has no linux-x86_64 sha256 — nothing written"
-  h="$(nix hash convert --hash-algo sha256 --from base16 --to sri "$hex")" ||
-    fail "$tool: cannot convert the manifest hash — nothing written"
-  # Cross-check the manifest against the bytes: unlike a GitHub digest there is
-  # nothing else to corroborate a vendor-hosted manifest.
-  if [ "$host_system" = "x86_64-linux" ]; then
-    fetched="$(nix store prefetch-file --json --hash-type sha256 "$url" | jq -r .hash)" ||
-      fail "$tool: cannot fetch ${url} — nothing written"
-    [ "$fetched" = "$h" ] ||
-      fail "$tool: manifest hash ${h} != downloaded ${fetched} — nothing written"
-    printf '   x86_64-linux: verified against the downloaded asset\n'
-  fi
-  sri="$h"
-
   # The app refuses a core older than its `core_min` (its setup screen would ask
-  # to install one), so a bump that would create that pair is refused here.
+  # to install one), so a bump that would create that pair is refused here —
+  # before the download, since the manifest already carries the constraint.
   if [ "$tool" = herdr-app ]; then
-    # `// empty` makes an absent core_min read as an empty string, which is the
-    # no-constraint case; a malformed manifest is not silently treated that way.
-    core_min="$(jq -r '.core_min // empty' <<<"$rel")"
-    pinned_core="$(jq -r '."herdr-core".version' "$pins_file")"
-    if [ -n "$core_min" ] && semver_lt "$pinned_core" "$core_min"; then
-      fail "$tool: v${new} needs herdr-core >= ${core_min}, but the pin holds ${pinned_core} — bump herdr-core first, nothing written"
+    core_min="$(jq -r '.core_min // empty' <<<"$rel_json")"
+    if [ -n "$core_min" ]; then
+      pinned_core="$(jq -r '."herdr-core".version' "$pins_file")"
+      if semver_lt "$pinned_core" "$core_min"; then
+        fail "$tool: v${new} needs herdr-core >= ${core_min}, but the pin holds ${pinned_core} — bump herdr-core first, nothing written"
+      fi
     fi
   fi
 
-  tmp_pins="$(mktemp "$tmpdir/nfb.XXXXXX")"
-  if [ "$tool" = herdr-app ]; then
-    jq --indent 2 \
-      --arg v "$new" --arg x "$sri" --arg m "$core_min" \
-      '."herdr-app".version = $v
-       | ."herdr-app".["x86_64-linux"] = $x
-       | (if $m == "" then del(."herdr-app".core_min) else ."herdr-app".core_min = $m end)' \
-      "$pins_file" >"$tmp_pins"
-  else
-    jq --indent 2 \
-      --arg t "$tool" --arg v "$new" --arg x "$sri" \
-      '.[$t].version = $v | .[$t]["x86_64-linux"] = $x' \
-      "$pins_file" >"$tmp_pins"
-  fi
-  mv "$tmp_pins" "$pins_file"
+  # Resolved BEFORE the write: an unreachable asset or an unusable manifest must
+  # leave the pin table untouched.
+  source_resolve_asset "$tool"
 
-  printf 'nfb: %s %s -> %s applied (pin file only)\n' "$tool" "$cur" "$new"
-  git status --short
-}
-
-failed=0
-
-# Manifest-sourced tools first, and the core before the app: the app's guard
-# reads the core pin, so the pair has to move in that order. Both run before the
-# GitHub loop only so the prompts appear in a stable order.
-for tool in "${manifest_tools[@]}"; do
-  manifest_bump "$tool"
-done
-
-for tool in "${tools[@]}"; do
-  cur="$(jq -r --arg t "$tool" '.[$t].version' "$pins_file")"
-  api="https://api.github.com/repos/${slug[$tool]}/releases/latest"
-
-  rel="$(wget -qO- --timeout=30 --tries=2 "$api")" || {
-    printf '!! %s: GitHub API request failed (%s)\n' "$tool" "$api" >&2
-    failed=1
-    continue
-  }
-  tag="$(jq -er '.tag_name' <<<"$rel")" || {
-    printf '!! %s: release JSON carries no tag_name\n' "$tool" >&2
-    failed=1
-    continue
-  }
-  # The tag is what the pin records and `nfb`'s own output shows; anything but
-  # vX.Y.Z is not a release this repo understands. Non-fatal like the checks
-  # above, so the other tool is still checked.
-  [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
-    printf '!! %s: release tag %s is not vX.Y.Z\n' "$tool" "$tag" >&2
-    failed=1
-    continue
-  }
-  new="${tag#v}"
-
-  # String comparison, not semver ordering: unequal is offered, equal is current.
-  # The prompt shows both values, so a retracted/odd tag is visible there.
-  if [ "$new" = "$cur" ]; then
-    printf '%s: v%s (current)\n' "$tool" "$new"
-    continue
-  fi
-
-  if [ ! -t 0 ]; then
-    printf '%s: %s -> %s available (not applied: no TTY)\n' "$tool" "$cur" "$new"
-    continue
-  fi
-
-  printf 'bump %s %s -> %s ? [y/N] ' "$tool" "$cur" "$new"
-  read -r reply || reply=""
-  case "$reply" in
-    [yY]*) ;;
-    *)
-      printf '%s: skipped\n' "$tool"
-      continue
-      ;;
-  esac
-
-  # ---- resolve + verify the asset hash (no writes yet) ----
-  name="${asset[$tool]}"
-  if [ -z "$(jq -r --arg n "$name" '[.assets[]|select(.name==$n)][0].name // empty' <<<"$rel")" ]; then
-    fail "$tool: asset ${name} missing from ${tag} — nothing written"
-  fi
-  url="https://github.com/${slug[$tool]}/releases/download/${tag}/${name}"
-  digest="$(jq -r --arg n "$name" '[.assets[]|select(.name==$n)][0].digest // empty' <<<"$rel")"
-  if [ -n "$digest" ]; then
-    h="$(nix hash convert --hash-algo sha256 --from base16 --to sri "${digest#sha256:}")"
-  else
-    printf '   no digest for %s; downloading to hash\n' "$name"
-    h="$(nix store prefetch-file --json --hash-type sha256 "$url" | jq -r .hash)"
-  fi
-  if [ -n "$host_system" ]; then
-    fetched="$(nix store prefetch-file --json --hash-type sha256 "$url" | jq -r .hash)"
-    [ "$fetched" = "$h" ] ||
-      fail "$tool: ${name} digest ${h} != downloaded ${fetched} — nothing written"
-    printf '   x86_64-linux: verified against the downloaded asset\n'
-  fi
-
-  # ---- vendored assets: fetch + validate to temp files, still before any write ----
+  # Vendored assets fetched and guard-checked into the scratch dir, still before
+  # any write, so a bad upstream file cannot leave a pin pointing at nothing.
   tmp_assets=()
   if tool_has_vendored_assets "$tool"; then
-    fetch_vendored_assets "$tool" "$tag"
+    fetch_vendored_assets "$tool" "$rel_tag"
   fi
 
-  # ---- write the pin table, then the assets ----
   tmp_pins="$(mktemp "$tmpdir/nfb.XXXXXX")"
   jq --indent 2 \
-    --arg t "$tool" --arg v "$new" --arg x "$h" \
-    '.[$t].version = $v | .[$t]["x86_64-linux"] = $x' \
+    --arg t "$tool" --arg v "$new" --arg u "$asset_url" --arg x "$asset_sri" \
+    --arg m "$asset_core_min" \
+    '.[$t].version = $v
+     | .[$t].url = $u
+     | .[$t]["x86_64-linux"] = $x
+     | (if $t == "herdr-app"
+        then (if $m == "" then del(.[$t].core_min) else .[$t].core_min = $m end)
+        else . end)' \
     "$pins_file" >"$tmp_pins"
   mv "$tmp_pins" "$pins_file"
 
@@ -374,8 +387,15 @@ for tool in "${tools[@]}"; do
   if [ "$tool" = herdr ]; then
     printf '!! manual: npx skills add herdrdev/herdr --skill herdr -g   (the herdr skill is npx-managed, not vendored)\n'
   fi
+}
+
+failed=0
+
+for tool in "${all_tools[@]}"; do
+  bump_tool "$tool"
 done
 
-# A move is reported by check-hosts.sh against `verified`; nothing is recorded.
-printf 'next: git diff -> ./scripts/check-hosts.sh -> nrp -> PR per doc/workflow.md\n'
+# A move is reported by verify.sh's host evaluation against `verified`; nothing
+# is recorded in the repo.
+printf 'next: git diff -> ./scripts/verify.sh -> nrp -> PR per doc/workflow.md\n'
 exit "$failed"

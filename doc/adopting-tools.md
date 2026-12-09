@@ -42,8 +42,8 @@ to look for: `packages.<system>` listing your architecture, `apps.default`
 - Go → `buildGoModule` with `vendorHash`
 - prebuilt release binary → `stdenvNoCC.mkDerivation` + `fetchurl` of the asset
   for `stdenv.hostPlatform.system`, installing the bytes as-is (`dontStrip`,
-  `dontPatchELF`; the per-arch hashes are pinned in `modules/home/tool-pins.json`,
-  which `nfb` bumps — `modules/home/omp-prebuilt.nix` and `herdr-prebuilt.nix`
+  `dontPatchELF`; the version, download URL and per-arch hashes are pinned in
+  `modules/home/tool-pins.json`, which `nfb` bumps — `modules/home/omp-prebuilt.nix` and `herdr-prebuilt.nix`
   are the shapes to copy) — **never `autoPatchelfHook` on a static-PIE or
   Bun-standalone asset**; those patchelf traps are documented in
   [doc/omp.md](omp.md) and [doc/herdr.md](herdr.md). `programs.nix-ld` on dev
@@ -180,9 +180,11 @@ config, so she never sees the tool.
 > **Pin the input when the pace is wrong.** An unpinned `github:` input moves
 > on every `nfu`. When a tool's release pace does not suit the system's, pin
 > a tag in the URL (`github:owner/repo?ref=v1.2.3` — `flake.nix`'s `omp` input).
-> Nix's flake parser forbids interpolating that `?ref=`, so it stays a literal
-> that `nfb` (`scripts/nfb.sh`) rewrites, together with the version and hashes
-> in `modules/home/tool-pins.json`.
+> Nix's flake parser forbids interpolating that `?ref=`, so it stays a literal.
+> The four prebuilt pins are the other case: `nfb` (`scripts/nfb.sh`) rewrites
+> `version`, `url` and the x86_64-linux hash together in
+> `modules/home/tool-pins.json`, and each `*-prebuilt.nix` reads `pins.url`, so
+> the pin and the derivation cannot disagree.
 
 ---
 

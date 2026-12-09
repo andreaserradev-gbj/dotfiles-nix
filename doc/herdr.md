@@ -22,7 +22,7 @@ evaluates it to the empty config.
 
 | artifact | owned by | how it gets there |
 |---|---|---|
-| herdr binary | Nix | upstream's prebuilt release FOD ([herdr-prebuilt.nix](../modules/home/herdr-prebuilt.nix), called with `callPackage` — no host carries a `herdr` arg) → `home.packages`, dev-gated; version + the x86_64-linux hash from the `herdr` entry in [tool-pins.json](../modules/home/tool-pins.json) |
+| herdr binary | Nix | upstream's prebuilt release FOD ([herdr-prebuilt.nix](../modules/home/herdr-prebuilt.nix), called with `callPackage` — no host carries a `herdr` arg) → `home.packages`, dev-gated; version, download URL and x86_64-linux hash from the `herdr` entry in [tool-pins.json](../modules/home/tool-pins.json) |
 | `~/.config/herdr/config.toml` | Nix | `xdg.configFile` from the verbatim asset [config/herdr/config.toml](../config/herdr/config.toml) |
 | `~/.omp/agent/extensions/herdr-omp-agent-state.ts` | Nix | `home.file` from the vendored byte-for-byte copy [config/omp/herdr-omp-agent-state.ts](../config/omp/herdr-omp-agent-state.ts) — omp's base directory is `~/.omp/agent/`, not `~/.config/omp/` |
 | agent skill (`~/.agents/skills/herdr/SKILL.md`) | **npx, manual** | `npx skills add herdrdev/herdr --skill herdr -g` |
@@ -240,7 +240,7 @@ pinned tool: the `tool-pins.json` entry is the pin of record, and `nfb` touches
 neither `flake.nix` nor `flake.lock`.
 
 1. `nfb`, answer `y` for herdr.
-2. `git diff` — `tool-pins.json` (version + hash) plus vendored assets **if**
+2. `git diff` — `tool-pins.json` (version, url, hash) plus vendored assets **if**
    their bytes moved; `nfb` prints the old → new marker line for each
    re-vendored asset.
    Upstream vendoring renames

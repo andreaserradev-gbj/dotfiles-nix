@@ -19,7 +19,7 @@ empty config. The module is self-contained: no flake input, no
 
 | artifact | owned by | how it gets there |
 |---|---|---|
-| omp binary | Nix | prebuilt FOD → `home.packages` ([omp-prebuilt.nix](../modules/home/omp-prebuilt.nix)); version + the x86_64-linux hash from the `omp` entry in [tool-pins.json](../modules/home/tool-pins.json) |
+| omp binary | Nix | prebuilt FOD → `home.packages` ([omp-prebuilt.nix](../modules/home/omp-prebuilt.nix)); version, download URL and x86_64-linux hash from the `omp` entry in [tool-pins.json](../modules/home/tool-pins.json) |
 | `~/.omp/agent/config.yml` | **Nix-declared, writable copy** | `home.activation.ompConfig` installs the rendered `pkgs.formats.yaml` file at mode 600 on every switch |
 | `~/.omp/agent/mcp.json` | Nix | `home.file` in [omp.nix](../modules/home/omp.nix), store symlink |
 | `~/.omp/agent/AGENTS.md` (global agent rules) | Nix | `home.file` in omp.nix, store symlink from [config/agents/AGENTS.md](../config/agents/AGENTS.md) |

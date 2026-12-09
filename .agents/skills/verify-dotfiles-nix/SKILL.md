@@ -54,34 +54,58 @@ hplaptop /nix/store/…-nixos-system-hplaptop-26.05….drv  [unchanged vs verifi
   fails too. Nothing is recorded in the repo, so an input bump needs no extra
   step.
 
-## 2. Lint — exactly what CI's `evaluate` job runs
+## 2. Static gates — what CI's `evaluate` job runs
+
+```bash
+./scripts/verify.sh             # every static gate, then host evaluation
+```
+
+That single entrypoint is what CI's `evaluate` job and the `nfc` alias both run,
+so local and CI cannot drift. It runs, in order:
 
 ```bash
 nix fmt -- --ci                 # treefmt + nixfmt, check mode: "0 changed" = pass
-nix develop -c statix check .   # antipattern lint
-nix develop -c deadnix --fail   # dead code (the --fail is what makes it a gate)
+nix develop -c bash -euo pipefail -c '
+  statix check .                # antipattern lint
+  deadnix --fail                # dead code (the --fail is what makes it a gate)
+  shellcheck -x …               # the scripts CI lints
+  bash scripts/test-scripts.sh  # PATH-stubbed check-hosts/nfb tests
+  python3 -B -m unittest config/agy/test_statusline.py
+'
+nix eval --json --impure --expr 'import ./features/registry-check.nix'
+nix eval --json --impure --expr 'import ./features/registry-check-test.nix'
+nix eval --json --impure .#nixosConfigurations --apply 'import ./features/sops-check.nix'
+nix eval --json --impure --expr 'import ./features/sops-check-test.nix'
 ```
 
-First run fetches the formatter (~seconds from cache). `error (ignored): SQLite
-database … is busy` lines from the eval cache under concurrent nix calls are
-ignorable noise.
+The two `*-test.nix` evals are negative controls: they fail when a checker stops
+catching what it exists to catch, so a green run means the gates were proven to
+bite. First run fetches the formatter (~seconds from cache). `error (ignored):
+SQLite database … is busy` lines from the eval cache under concurrent nix calls
+are ignorable noise.
 
 ## 3. Diff — which hosts moved, and what moved inside them
 
+`check-hosts.sh` already prints one line per host; its matrix mode answers "what
+must be built" from the SAME evaluation pass:
+
 ```bash
-./scripts/changed-hosts.sh                              # all hosts vs `verified`
-./scripts/changed-hosts.sh <ref> <host…>                # restrict set/ref
+./scripts/check-hosts.sh                                # all hosts vs `verified`
+./scripts/check-hosts.sh --baseline <ref>               # compare against another ref
+./scripts/check-hosts.sh --changed-json                 # JSON array on stdout only
+./scripts/check-hosts.sh --matrix-hosts geekom,hplaptop \
+  --matrix-file /tmp/matrix.json                        # CI's build candidates
 ```
 
-JSON array on stdout (empty `[]` = nothing moved, nothing to build); per-host
-reasoning (`unchanged` / `MOVED was … now …`) on stderr. Unknown host names fail
-loudly. The baseline is evaluated at the REF's own commit and lock, not the
-local checkout — a lock bump legitimately moves every host.
+The JSON array (empty `[]` = nothing moved, nothing to build) goes to stdout with
+`--changed-json`; every human line goes to stderr, so the two never mix. Unknown
+host names fail loudly. The baseline is evaluated at the REF's own commit and
+lock, not the local checkout — a lock bump legitimately moves every host.
 
 To explain a moved host at package level, diff the two drvPaths:
 
 ```bash
-# baseline sha comes from changed-hosts.sh's stderr line: "baseline: <ref> @ <sha>"
+# baseline sha comes from check-hosts.sh's stderr line: "baseline: <ref> @ <sha>"
 old=$(nix eval --raw "github:<owner>/<repo>/<baseline-sha>#nixosConfigurations.<host>.config.system.build.toplevel.drvPath")
 new=$(nix eval --raw ".#nixosConfigurations.<host>.config.system.build.toplevel.drvPath")
 nix store diff-closures "$old" "$new"    # or: nvd diff "$old" "$new" where nvd exists
@@ -121,8 +145,8 @@ and stop — activation is their call.
 1. `check-hosts.sh` green with no untracked warning; unchanged hosts kept their
    drvPath, exactly the intended hosts moved (guard them with
    `--expect-unchanged`).
-2. Lint trio green (`nix fmt -- --ci`, `statix check .`, `deadnix --fail`).
-3. `changed-hosts.sh` output matches intent (which hosts MOVED, vs `verified`).
+2. `./scripts/verify.sh` green (it runs the whole static gate list).
+3. Its matrix/MOVED output matches intent (which hosts moved, vs `verified`).
 4. Every MOVED host's toplevel built from cache substitution.
 5. Closure diff explained: every package delta named, or empty and explained.
 

@@ -25,8 +25,10 @@ Start from the [README](README.md) for the model and the
    cannot name is the failure. `hplaptop` is updated by her user running
    `nrb`, so she must not move unless you meant her.
 4. **`nix flake check` does not evaluate `nixosConfigurations`.** The gate is
-   `./scripts/check-hosts.sh`, and its untracked-file warning comes first for a
-   reason: a green result on a stale tree is worse than a red one.
+   `./scripts/verify.sh` (static checks, then host evaluation via
+   `check-hosts.sh`), and its untracked-file warning comes first for a reason:
+   a green result on a stale tree is worse than a red one. The same script is
+   what CI's `evaluate` job and the `nfc` alias run.
 5. **The import graph's SHAPE is load-bearing for `drvPath`.** The module
    system computes the final module list with `builtins.genericClosure`
    (breadth-first, `lib/modules.nix:570`) and `lib.types.listOf`
@@ -79,7 +81,7 @@ Start from the [README](README.md) for the model and the
    enough for flake eval (golden rule 1), and `git restore --staged
    --worktree` plus one rebuild is the whole revert. Branch and commit only
    once the change is accepted.
-2. **PR** → CI: `evaluate` (the same `check-hosts.sh` gate used locally)
+2. **PR** → CI: `evaluate` (the same `./scripts/verify.sh` gate used locally)
    plus a build matrix for exactly the hosts whose `drvPath` moved vs
    `verified`; `gate` is the single required check. Branch protection itself
    lives in the GitHub UI — see the two assumptions at the top of
@@ -114,9 +116,9 @@ property ([doc/dendritic-pattern.md](doc/dendritic-pattern.md)), and gotchas
 
 1. `git add` the changed files.
 2. Diff adds more comment lines than code lines? Cut before committing.
-3. `./scripts/check-hosts.sh` — every host must still evaluate, and the
-   `drvPath` deltas must match your intent (shared change → both hosts move;
-   host change → exactly one moves). It compares dynamically against
+3. `./scripts/verify.sh` — static checks plus host evaluation; every host must
+   still evaluate, and the `drvPath` deltas must match your intent (shared
+   change → both hosts move; host change → exactly one moves). It compares dynamically against
    `origin/verified`, so a named move needs nothing recorded; use
    `--expect-unchanged <host>` for the hosts that must not move.
 4. Docs changed? Check every `](...)` link resolves and keep files under

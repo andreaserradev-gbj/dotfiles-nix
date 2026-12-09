@@ -138,6 +138,12 @@ after switching:
 Set `AGY_STATUSLINE_DUMP=/tmp/agy-status.json` in `command` temporarily if `agy`
 changes payload field names and you want to capture one live tick.
 
+`render()` takes the home directory, brain root, clock and environment as
+parameters, so its behaviour is covered by `config/agy/test_statusline.py`
+(stdlib `unittest`) — and that suite runs inside the derivation that installs
+the script, so a behaviour change cannot ship untested. Nothing in the build or
+the tests executes `agy`.
+
 ## See also
 
 - [omp.md](omp.md) — the other agent harness; its `antigravity-cli` provider is

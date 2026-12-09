@@ -38,33 +38,25 @@ jobs:
       - uses: DeterminateSystems/nix-installer-action@ef8a148080ab6020fd15196c2084a2eea5ff2d25 # v22
         with:
           determinate: false
-      # treefmt check mode: fails on any unformatted file, including ones the
-      # local pre-commit hook never saw.
-      - run: nix fmt -- --ci
-      # statix and deadnix gate ONLY here and in the devShell — the pre-commit
-      # hook runs nixfmt alone. `--fail` is what makes deadnix a gate at all.
-      - run: nix develop -c statix check .
-      - run: nix develop -c deadnix --fail
-      # Shell lint, same binary the devShell ships. Scope is deliberate: the
-      # entry points plus the scripts, including the one the bluetooth unit
-      # embeds. config/zsh/_pnpm is zsh, not shell, so it stays out.
-      - run: nix develop -c shellcheck -x bootstrap.sh scripts/*.sh scripts/pre-commit config/bluetooth/bluetooth-reconnect.sh
-      # The registry's dead-code hazard: deadnix flags unused let bindings and
-      # lambda patterns but NOT unused attrset entries, so an orphaned feature
-      # entry passes every other gate (doc/dendritic-pattern.md, "A registry
-      # entry nobody names is dead code"). The check throws, so a non-zero exit
-      # fails the job unchanged.
-      - run: nix eval --json --impure --expr 'import ./features/registry-check.nix'
-      - run: ./scripts/check-hosts.sh
-      # The candidates are named HERE, not in changed-hosts.sh, so this file
-      # stays the one place that says what CI builds. The baseline fetch needs a
-      # token so it does not share the rate-limited anonymous pool Actions
-      # runners draw from; the installer action already supplies one —
-      # `github-token` defaults to `${{ github.token }}` and it writes
-      # `access-tokens` into /etc/nix/nix.conf (its src/index.ts, pinned v22).
+      # ONE step for every static gate plus the build matrix: ./scripts/verify.sh
+      # runs the format check, lint, shell tests, the agy status-line suite, the
+      # pure-Nix checkers (and their negative controls), then host evaluation.
+      # CI and the `nfc` alias therefore cannot drift from each other. The
+      # candidates are named HERE, and `--matrix-hosts` narrows only what gets
+      # emitted, so this file stays the one place that says what CI builds. The
+      # matrix file is written only after every gate succeeds, so a failed run
+      # never reaches the `cat`. The baseline fetch needs a token so it does not
+      # share the rate-limited anonymous pool Actions runners draw from; the
+      # installer action already supplies one — `github-token` defaults to
+      # `${{ github.token }}` and it writes `access-tokens` into
+      # /etc/nix/nix.conf (its src/index.ts, v22).
       - id: changed
         run: |
-          hosts="$(./scripts/changed-hosts.sh verified geekom hplaptop)"
+          ./scripts/verify.sh \
+            --baseline verified \
+            --matrix-hosts geekom,hplaptop \
+            --matrix-file "$RUNNER_TEMP/changed-hosts.json"
+          hosts="$(cat "$RUNNER_TEMP/changed-hosts.json")"
           echo "hosts=$hosts" >> "$GITHUB_OUTPUT"
           echo "build matrix: $hosts"
 

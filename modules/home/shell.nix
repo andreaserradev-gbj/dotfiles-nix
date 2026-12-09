@@ -87,7 +87,10 @@ lib.mkIf osConfig.local.dev.enable {
       nrs = "nh os switch --ask${loop}";
       nrt = "nh os test${loop}";
       nfb = "${repo}/scripts/nfb.sh";
-      nfc = "nix flake check ${repo}";
+      # The repo's static gate. `nix flake check` cannot see nixosConfigurations
+      # at all and the flake defines no `checks`, so it said almost nothing about
+      # this repo; scripts/verify.sh runs the real gates (doc/workflow.md).
+      nfc = "${repo}/scripts/verify.sh";
       nfi = "nix flake init -t ${repo}#devshell";
       nfp = "nix flake init -t ${repo}#python-devshell";
       # Bulk GC (keep newest), then prune the boot menu. The pruning call comes

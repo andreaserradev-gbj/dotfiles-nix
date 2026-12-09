@@ -1,19 +1,23 @@
 {
   "omp": {
     "version": "19.4.9",
+    "url": "https://github.com/can1357/oh-my-pi/releases/download/v19.4.9/omp-linux-x64",
     "x86_64-linux": "sha256-x1Yg5HM/tdScstBpDFB1jCWUvOZObDBgS3rcPpy1wVY="
   },
   "herdr": {
     "version": "0.9.5",
+    "url": "https://github.com/herdrdev/herdr/releases/download/v0.9.5/herdr-linux-x86_64",
     "x86_64-linux": "sha256-FNnovItKngEY13wyJm921GHwm0A0LrI3UpYL2J9Zkp0="
   },
   "herdr-app": {
     "version": "0.1.21",
     "core_min": "0.1.11",
+    "url": "https://releases.herdr.dev/app/0.1.21/herdr-app-linux-x86_64.tar.gz",
     "x86_64-linux": "sha256-vNUFWyMJJozdnn+ktt36Pjq8XG/7Ez3L5hzqRKSlHTU="
   },
   "herdr-core": {
     "version": "0.1.23",
+    "url": "https://releases.herdr.dev/core/0.1.23/herdr-core-linux-x86_64.tar.gz",
     "x86_64-linux": "sha256-wneaGD2NrlGD4Io0krf8sk6V1domOGQoNlqISpwCBm0="
   }
 }

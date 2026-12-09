@@ -8,3 +8,7 @@ config/nvim/lazy-lock.json
 # nix build output symlinks (nrp, nix build)
 result
 result-*
+
+# Python bytecode (tests run with -B; this catches a stray bare import)
+__pycache__/
+*.pyc
