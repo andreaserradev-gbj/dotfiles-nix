@@ -1,8 +1,8 @@
 {
   "omp": {
-    "version": "19.5.0",
-    "url": "https://github.com/can1357/oh-my-pi/releases/download/v19.5.0/omp-linux-x64",
-    "x86_64-linux": "sha256-Eh2gnDHlckDvytjQ3hW70PYnS43GYuun43gh0fA0JMk="
+    "version": "19.5.1",
+    "url": "https://github.com/can1357/oh-my-pi/releases/download/v19.5.1/omp-linux-x64",
+    "x86_64-linux": "sha256-yH1FUgjiuweH9e3ik4QnKv8LG+gz/jA8xTwNSUqJMUg="
   },
   "herdr": {
     "version": "0.9.5",
