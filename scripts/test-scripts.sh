@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# test-scripts.sh — PATH-stubbed tests for scripts/check-hosts.sh, scripts/nfb.sh
-# and scripts/verify.sh. `git` and `nix` are stubs in a temp bin dir prepended
+# test-scripts.sh — PATH-stubbed tests for scripts/check-hosts.sh, scripts/nfb.sh,
+# scripts/nup.sh and scripts/verify.sh. `git` and `nix` are stubs in a temp bin dir prepended
 # to PATH, so nothing here touches the network, the store, or the real flake:
 # every case states its own fixture and asserts on exit code, stdout and the
 # emitted matrix. Runs in seconds, anywhere the devShell does.
@@ -410,6 +410,12 @@ nfb_fixture() {
   mkdir -p "$fx/nfb/prefetch"
   cp "$repo_root/scripts/nfb.sh" "$fx/repo/scripts/nfb.sh"
   cp "$repo_root/modules/home/tool-pins.json" "$fx/repo/modules/home/tool-pins.json"
+  # Pin deterministic starting versions in the fixture copy so real tool-pins.json
+  # bumps (via nfb/nup) do not break these tests while keeping the live schema.
+  pin_set herdr-core version 0.1.23
+  pin_set herdr-app version 0.1.21
+  pin_set omp version 19.4.9
+  pin_set herdr version 0.9.5
   cp "$repo_root/config/omp/herdr-omp-agent-state.ts" \
     "$fx/repo/config/omp/herdr-omp-agent-state.ts"
   : >"$fx/nfb/prefetch.log"
@@ -639,6 +645,16 @@ case "$OUT" in
   *"npx skills add herdrdev/herdr"*) pass "nfb success: npx reminder kept" ;;
   *) fail "nfb success: npx reminder missing" ;;
 esac
+
+# --- case 8: --paths prints managed paths without touching the network -------
+
+nfb_fixture paths
+RC=0
+OUT="$(cd "$fx/repo" && PATH="$nfb_bin:$PATH" bash scripts/nfb.sh --paths 2>"$fx/err")" || RC=$?
+check_eq "nfb --paths: exit 0" 0 "$RC"
+check_eq "nfb --paths: prints pin file and vendored asset" \
+  $'modules/home/tool-pins.json\nconfig/omp/herdr-omp-agent-state.ts' "$OUT"
+check_eq "nfb --paths: no prefetch" 0 "$(prefetch_count)"
 
 # --- verify.sh ------------------------------------------------------------------
 #
@@ -904,6 +920,206 @@ if [ -n "$warn_at" ] && [ -n "$fmt_at" ] && [ "$warn_at" -lt "$fmt_at" ]; then
 else
   fail "verify untracked: warning not first (warn=$warn_at fmt=$fmt_at)"
 fi
+
+# --- nup.sh ------------------------------------------------------------------
+#
+# nup.sh orchestrates nfu -> nfb -> git add (update paths only) -> nrp.
+# Stubs record every invocation and its order, proving fail-fast stops,
+# scoped staging, no commit, and NH_FLAKE forwarding from any working dir.
+
+nup_bin="$tmpdir/nup-bin"
+mkdir -p "$nup_bin"
+
+cat >"$nup_bin/nix" <<'STUB'
+#!/usr/bin/env bash
+printf 'nix %s\n' "$*" >>"$STUB_NUP/log"
+[ "${STUB_NUP_FAIL:-}" = nix ] && exit 1
+exit 0
+STUB
+
+cat >"$nup_bin/git" <<'STUB'
+#!/usr/bin/env bash
+case "$1" in
+  show)
+    case "$2" in
+      HEAD:modules/home/tool-pins.json) f="$STUB_NUP/head-pins.json" ;;
+      :modules/home/tool-pins.json) f="$STUB_NUP/idx-pins.json" ;;
+      HEAD:flake.lock) f="$STUB_NUP/head-lock.json" ;;
+      :flake.lock) f="$STUB_NUP/idx-lock.json" ;;
+      *) exit 1 ;;
+    esac
+    [ -f "$f" ] || exit 1
+    cat "$f"
+    exit 0
+    ;;
+  diff)
+    [ -n "${STUB_NUP_STAGED_DIFF:-}" ] && exit 1
+    exit 0
+    ;;
+  *)
+    printf 'git %s\n' "$*" >>"$STUB_NUP/log"
+    [ "${STUB_NUP_FAIL:-}" = git ] && [ "${1:-}" = add ] && exit 1
+    exit 0
+    ;;
+esac
+STUB
+
+cat >"$nup_bin/nh" <<'STUB'
+#!/usr/bin/env bash
+printf 'nh NH_FLAKE=%s %s\n' "${NH_FLAKE:-}" "$*" >>"$STUB_NUP/log"
+[ "${STUB_NUP_FAIL:-}" = nh ] && exit 1
+exit 0
+STUB
+
+cat >"$nup_bin/wl-copy" <<'STUB'
+#!/usr/bin/env bash
+cat >"$STUB_NUP/clipboard"
+STUB
+
+cat >"$nup_bin/pbcopy" <<'STUB'
+#!/usr/bin/env bash
+exit 1
+STUB
+chmod +x "$nup_bin/nix" "$nup_bin/git" "$nup_bin/nh" "$nup_bin/wl-copy" "$nup_bin/pbcopy"
+
+nup_fixture() {
+  fx="$tmpdir/nup-$1"
+  mkdir -p "$fx/repo/scripts"
+  cp "$repo_root/scripts/nup.sh" "$fx/repo/scripts/nup.sh"
+  chmod +x "$fx/repo/scripts/nup.sh"
+  cat >"$fx/repo/scripts/nfb.sh" <<'STUB'
+#!/usr/bin/env bash
+if [ "${1:-}" = --paths ]; then
+  [ "${STUB_NUP_FAIL:-}" = nfb-paths ] && exit 1
+  printf '%s\n' modules/home/tool-pins.json config/omp/herdr-omp-agent-state.ts
+  exit 0
+fi
+printf 'nfb%s\n' "${*:+ $*}" >>"$STUB_NUP/log"
+[ "${STUB_NUP_FAIL:-}" = nfb ] && exit 1
+exit 0
+STUB
+  chmod +x "$fx/repo/scripts/nfb.sh"
+  printf '{"omp":{"version":"19.5.1"},"herdr":{"version":"0.9.5"}}\n' >"$fx/head-pins.json"
+  printf '{"omp":{"version":"19.5.1"},"herdr":{"version":"0.9.5"}}\n' >"$fx/idx-pins.json"
+  printf '{"nodes":{"root":{},"nixpkgs":{"locked":{"rev":"aaaaaaa"}},"nixpkgs-unstable":{"locked":{"rev":"bbbbbbb"}}}}\n' >"$fx/head-lock.json"
+  printf '{"nodes":{"root":{},"nixpkgs":{"locked":{"rev":"aaaaaaa"}},"nixpkgs-unstable":{"locked":{"rev":"bbbbbbb"}}}}\n' >"$fx/idx-lock.json"
+  : >"$fx/log"
+  export STUB_NUP="$fx"
+  unset STUB_NUP_FAIL STUB_NUP_STAGED_DIFF
+}
+
+run_nup() { # args… — runs from $tmpdir (outside the repo) to test cwd independence
+  RC=0
+  OUT="$(cd "$tmpdir" && PATH="$nup_bin:$PATH" "$fx/repo/scripts/nup.sh" "$@" 2>"$fx/err")" || RC=$?
+  ERR="$(cat "$fx/err")"
+}
+
+# --- case n1: happy path runs nfu -> nfb -> scoped git add -> nrp -> msg -----
+
+nup_fixture happy
+printf '{"omp":{"version":"19.5.2"},"herdr":{"version":"0.9.5"}}\n' >"$fx/idx-pins.json"
+printf '{"nodes":{"root":{},"nixpkgs":{"locked":{"rev":"ccccccc"}},"nixpkgs-unstable":{"locked":{"rev":"bbbbbbb"}}}}\n' >"$fx/idx-lock.json"
+WAYLAND_DISPLAY=wayland-1 run_nup
+check_eq "nup happy: exit 0" 0 "$RC"
+check_eq "nup happy: exact step log" \
+  "nix flake update --flake $fx/repo
+nfb
+git add -- flake.lock modules/home/tool-pins.json config/omp/herdr-omp-agent-state.ts
+git status --short
+nh NH_FLAKE=$fx/repo os build" \
+  "$(cat "$fx/log")"
+check_eq "nup happy: never commits" 0 "$(grep -c '^git commit' "$fx/log" || true)"
+check_eq "nup happy: clipboard gets commit message" \
+  "Bump omp 19.5.2, nixpkgs" "$(cat "$fx/clipboard")"
+case "$OUT" in
+  *"copied to clipboard via wl-copy"*"Bump omp 19.5.2, nixpkgs"*)
+    pass "nup happy: prints commit message and clipboard status" ;;
+  *) fail "nup happy: commit message output missing" ;;
+esac
+
+# --- case n1b: no changes still runs nrp, skips clipboard --------------------
+
+nup_fixture no-change
+WAYLAND_DISPLAY=wayland-1 run_nup
+check_eq "nup no-change: exit 0" 0 "$RC"
+check_eq "nup no-change: nh os build still ran" 1 "$(grep -c '^nh ' "$fx/log" || true)"
+if [ -e "$fx/clipboard" ]; then
+  fail "nup no-change: clipboard was overwritten"
+else
+  pass "nup no-change: clipboard untouched"
+fi
+case "$OUT" in
+  *"nothing changed"*) pass "nup no-change: reports nothing to commit" ;;
+  *) fail "nup no-change: nothing-changed message missing" ;;
+esac
+
+# --- case n1c: no clipboard backend is non-fatal -----------------------------
+
+nup_fixture no-clip
+printf '{"omp":{"version":"19.5.2"},"herdr":{"version":"0.9.5"}}\n' >"$fx/idx-pins.json"
+WAYLAND_DISPLAY="" run_nup
+check_eq "nup no-clip: exit 0" 0 "$RC"
+case "$OUT" in
+  *"clipboard unavailable"*"Bump omp 19.5.2"*)
+    pass "nup no-clip: still prints commit message without clipboard" ;;
+  *) fail "nup no-clip: fallback message missing" ;;
+esac
+
+# --- case n2: nfu failure stops the pipeline ---------------------------------
+
+nup_fixture fail-nfu
+export STUB_NUP_FAIL=nix
+run_nup
+check_eq "nup fail-nfu: exit 1" 1 "$RC"
+check_eq "nup fail-nfu: nfb never ran" 0 "$(grep -c '^nfb' "$fx/log" || true)"
+check_eq "nup fail-nfu: git add never ran" 0 "$(grep -c '^git add' "$fx/log" || true)"
+check_eq "nup fail-nfu: nh never ran" 0 "$(grep -c '^nh ' "$fx/log" || true)"
+
+# --- case n3: nfb failure stops before git add and nrp -----------------------
+
+nup_fixture fail-nfb
+export STUB_NUP_FAIL=nfb
+run_nup
+check_eq "nup fail-nfb: exit 1" 1 "$RC"
+check_eq "nup fail-nfb: nfu ran" 1 "$(grep -c '^nix flake update' "$fx/log" || true)"
+check_eq "nup fail-nfb: git add never ran" 0 "$(grep -c '^git add' "$fx/log" || true)"
+check_eq "nup fail-nfb: nh never ran" 0 "$(grep -c '^nh ' "$fx/log" || true)"
+
+# --- case n4: git add failure stops before nrp -------------------------------
+
+nup_fixture fail-git
+export STUB_NUP_FAIL=git
+run_nup
+check_eq "nup fail-git: exit 1" 1 "$RC"
+check_eq "nup fail-git: nh never ran" 0 "$(grep -c '^nh ' "$fx/log" || true)"
+
+# --- case n5: --help and unknown flags ---------------------------------------
+
+nup_fixture flags
+run_nup --help
+check_eq "nup --help: exit 0" 0 "$RC"
+check_eq "nup --help: ran nothing" "" "$(cat "$fx/log")"
+run_nup --nope
+check_eq "nup bad flag: exit 2" 2 "$RC"
+check_eq "nup bad flag: ran nothing" "" "$(cat "$fx/log")"
+
+# --- case n6: missing dependency fails before mutating -----------------------
+
+nup_fixture missing-dep
+no_nh_bin="$fx/no-nh-bin"
+mkdir -p "$no_nh_bin"
+ln -sf "$nup_bin/nix" "$no_nh_bin/nix"
+ln -sf "$nup_bin/git" "$no_nh_bin/git"
+ln -sf "$(command -v jq)" "$no_nh_bin/jq"
+RC=0
+OUT="$(PATH="$no_nh_bin" "$BASH" "$fx/repo/scripts/nup.sh" 2>"$fx/err")" || RC=$?
+ERR="$(cat "$fx/err")"
+check_eq "nup missing nh: exit 1" 1 "$RC"
+case "$ERR" in
+  *"missing dependencies: nh"*) pass "nup missing nh: names nh" ;;
+  *) fail "nup missing nh: missing dependency message absent" ;;
+esac
+check_eq "nup missing nh: ran nothing" "" "$(cat "$fx/log")"
 
 # --- verdict -----------------------------------------------------------------
 

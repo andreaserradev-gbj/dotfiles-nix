@@ -89,6 +89,7 @@ scripts/check-hosts.sh the multi-host gate AND CI's build matrix: every host vs 
 scripts/verify.sh      the static gate (format, lint, shell + Python tests, pure-Nix checkers,
                        host evaluation) — what CI runs and `nfc` calls
 scripts/nfb.sh         bump the pinned tools (version, url, hash) in modules/home/tool-pins.json
+scripts/nup.sh         one-shot update preview: nfu -> nfb -> stage update files -> nrp -> copy commit msg
 scripts/pre-commit     git hook: `nixfmt --check` on staged .nix — self-installed by .envrc
 statix.toml            statix (Nix linter) config — applies in CI and devShell
 templates/devshell/    per-project dev shell template

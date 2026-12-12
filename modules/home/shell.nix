@@ -91,6 +91,7 @@ lib.mkIf osConfig.local.dev.enable {
       # at all and the flake defines no `checks`, so it said almost nothing about
       # this repo; scripts/verify.sh runs the real gates (doc/workflow.md).
       nfc = "${repo}/scripts/verify.sh";
+      nup = "${repo}/scripts/nup.sh";
       nfi = "nix flake init -t ${repo}#devshell";
       nfp = "nix flake init -t ${repo}#python-devshell";
       # Bulk GC (keep newest), then prune the boot menu. The pruning call comes

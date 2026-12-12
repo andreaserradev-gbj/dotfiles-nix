@@ -16,6 +16,7 @@ exception: with no checkout and no `nh`, her `nrb` and `ngca` come from
 | `nfu`                 | shell function         | bump every input (`check-hosts.sh` then reports which hosts moved) |
 | `nfud`                | shell function         | dry run of `nfu`: diff the would-be lock update, write nothing     |
 | `nfb`                 | `scripts/nfb.sh`       | bump the four pinned tools (version, url, hash) to their latest release |
+| `nup`                 | `scripts/nup.sh`       | one-shot update preview: `nfu` → `nfb` → `git add` update files → `nrp` → copy commit message |
 | `nfc`                 | `scripts/verify.sh`    | the whole static gate: format, lint, tests, pure-Nix checks, host eval |
 | `nfi` / `nfp`         | `nix flake init -t …`  | drop the devshell / python-devshell template into the current project |
 | `ngl` / `ngd` / `ngc` | shell functions        | list / diff / interactively delete generations                     |
