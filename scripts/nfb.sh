@@ -21,7 +21,9 @@ usage() {
 nfb — bump the pinned tools (herdr-core, herdr-app, omp, herdr) to their latest
 upstream release.
 
-usage: nfb.sh [--help]
+usage: nfb.sh [--help | --paths]
+
+  --paths   print the repo-relative paths nfb manages (one per line) and exit.
 
 For each tool in turn: reports whether a newer release exists and, on a TTY,
 asks before writing. A bump updates modules/home/tool-pins.json (version, the
@@ -37,10 +39,14 @@ refused when its `core_min` is newer than the core that would be pinned.
 EOF
 }
 
+list_paths=0
 case "${1:-}" in
   --help | -h)
     usage
     exit 0
+    ;;
+  --paths)
+    list_paths=1
     ;;
   "")
     ;;
@@ -147,6 +153,24 @@ prefetch_sri() {
 tool_has_vendored_assets() {
   declare -p "${1}_asset_up" >/dev/null 2>&1
 }
+
+# print_managed_paths — repo-relative paths nfb writes; consumed by nup.sh so
+# the staging list stays single-sourced with the tool table above.
+print_managed_paths() {
+  local tool
+  printf '%s\n' "$pins_file"
+  for tool in "${all_tools[@]}"; do
+    if tool_has_vendored_assets "$tool"; then
+      local -n dests="${tool}_asset_dest"
+      printf '%s\n' "${dests[@]}"
+    fi
+  done
+}
+
+if [ "$list_paths" -eq 1 ]; then
+  print_managed_paths
+  exit 0
+fi
 
 # fetch_vendored_assets TOOL TAG — fetch + validate each vendored asset into the
 # scratch dir, appending the paths to the global tmp_assets. Nothing in the repo
