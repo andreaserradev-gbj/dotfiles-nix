@@ -29,6 +29,8 @@ lib.mkIf osConfig.local.dev.enable {
       # colorscheme, so a standalone lazygit (terminal, Herdr) matches nvim.
       # The icons need the Nerd Font the terminal already uses.
       gui.nerdFontsVersion = "3";
+      # herdr-core sets TERM_PROGRAM=ghostty without Ghostty's U+F5D0..F60D sprite renderer.
+      gui.commitGraphStyle = "classic";
       gui.theme = {
         activeBorderColor = [
           "#fab387"
