@@ -36,19 +36,8 @@ let
   # re-imposes these values on every switch, so a runtime edit survives until the
   # next rebuild and anything not declared below is silently lost then.
   settings = {
-    # Default model — Ollama Cloud's DeepSeek V4.1 Flash, the `1017` build.
-    # `1017` is part of the MODEL ID (its own roster row: 1M ctx, 384K out,
-    # images), not a thinking level: `omp models` lists
-    # `deepseek-v4.1-flash` and `deepseek-v4.1-flash:1017` separately, and a
-    # thinking level would append one more suffix (`…:1017:high`).
-    #
-    # Declared WITHOUT a thinking level on purpose. The previous default
-    # (`zai/glm-5.3-flash:high`) pinned one, and the live config carried
-    # `…:1017:high`; dropping it here is a choice, not an oversight — this
-    # model is fast enough at its default, and pinning a level on a
-    # provider's 1M-context build buys little. A runtime pick is wiped by
-    # the next switch, so change it HERE if it is wrong.
-    modelRoles.default = "ollama-cloud/deepseek-v4.1-flash:1017";
+    # Default model via local ollama daemon (`:1214-cloud` is the tag, not a thinking level).
+    modelRoles.default = "ollama/deepseek-v4.1-flash:1214-cloud";
 
     # The subscription door, layer one of two. `antigravity-cli` spawns
     # `agy acp` on the Google sign-in — the flat AI Pro plan — and omp must
