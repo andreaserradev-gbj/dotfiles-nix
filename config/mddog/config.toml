@@ -1,0 +1,3 @@
+# mddog: only the keys that differ from the defaults (config.example.toml in the mddog repo).
+# One theme, not a light/dark pair: Ghostty and herdr-app are always Catppuccin Mocha.
+theme = "catppuccin-mocha.css"

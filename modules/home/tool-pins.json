@@ -19,5 +19,10 @@
     "version": "0.1.23",
     "url": "https://releases.herdr.dev/core/0.1.23/herdr-core-linux-x86_64.tar.gz",
     "x86_64-linux": "sha256-wneaGD2NrlGD4Io0krf8sk6V1domOGQoNlqISpwCBm0="
+  },
+  "mddog": {
+    "version": "1.16.0",
+    "url": "https://github.com/qu8n/mddog/releases/download/v1.16.0/mdd-linux-x86_64.tar.gz",
+    "x86_64-linux": "sha256-cu4jSEbkXAwDPaRinOGdtWqHCOcin5bRV5MoIdwjW7Y="
   }
 }

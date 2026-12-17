@@ -31,6 +31,7 @@ in
     ./modules/home/zellij.nix
     ./modules/home/herdr.nix
     ./modules/home/herdr-app.nix
+    ./modules/home/mddog.nix
     ./modules/home/neovim.nix
     ./modules/home/fonts.nix
     ./modules/home/foot.nix
