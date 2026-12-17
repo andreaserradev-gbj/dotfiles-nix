@@ -181,7 +181,7 @@ config, so she never sees the tool.
 > on every `nfu`. When a tool's release pace does not suit the system's, pin
 > a tag in the URL (`github:owner/repo?ref=v1.2.3` — `flake.nix`'s `omp` input).
 > Nix's flake parser forbids interpolating that `?ref=`, so it stays a literal.
-> The four prebuilt pins are the other case: `nfb` (`scripts/nfb.sh`) rewrites
+> The five prebuilt pins are the other case: `nfb` (`scripts/nfb.sh`) rewrites
 > `version`, `url` and the x86_64-linux hash together in
 > `modules/home/tool-pins.json`, and each `*-prebuilt.nix` reads `pins.url`, so
 > the pin and the derivation cannot disagree.

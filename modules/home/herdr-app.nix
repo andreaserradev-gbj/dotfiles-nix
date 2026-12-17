@@ -34,6 +34,7 @@ lib.mkIf (osConfig.local.dev.enable && osConfig.local.desktop.enable) {
   xdg.configFile."herdr-app/mods/float-lazygit".source = ../../config/herdr-app/mods/float-lazygit;
   xdg.configFile."herdr-app/mods/float-nvim".source = ../../config/herdr-app/mods/float-nvim;
   xdg.configFile."herdr-app/mods/float-devdash".source = ../../config/herdr-app/mods/float-devdash;
+  xdg.configFile."herdr-app/mods/float-mdd".source = ../../config/herdr-app/mods/float-mdd;
 
   # settings.json is the one file the app WRITES (zoom, and anything the
   # settings screen changes). It resolves symlinks before a write

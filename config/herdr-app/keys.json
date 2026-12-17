@@ -83,6 +83,12 @@
         "name": "float-nvim"
       }
     },
+    "alt-shift-m": {
+      "command": "mod.open",
+      "args": {
+        "name": "float-mdd"
+      }
+    },
     "alt-shift-f": {
       "command": "terminal.open",
       "args": {

@@ -19,7 +19,7 @@ other.
 | `herdr-app`, `herdr-core` (+ `hc`) | Nix | prebuilt FODs ([herdr-app-prebuilt.nix](../modules/home/herdr-app-prebuilt.nix), [herdr-core-prebuilt.nix](../modules/home/herdr-core-prebuilt.nix)) from the `herdr-app` / `herdr-core` entries in [tool-pins.json](../modules/home/tool-pins.json) |
 | `~/.config/herdr-app/keys.json` | Nix | `xdg.configFile` store link from the verbatim asset [config/herdr-app/keys.json](../config/herdr-app/keys.json) |
 | `~/.config/herdr-app/themes/catppuccin-mocha.json` | Nix | store link from [config/herdr-app/themes/catppuccin-mocha.json](../config/herdr-app/themes/catppuccin-mocha.json) |
-| `~/.config/herdr-app/mods/float-{lazygit,nvim,devdash}/` | Nix | store links, **per folder** — three copies of the same code on purpose: a mod cannot import from another mod's folder |
+| `~/.config/herdr-app/mods/float-{lazygit,nvim,devdash,mdd}/` | Nix | store links, **per folder** — copies of the same code on purpose: a mod cannot import from another mod's folder |
 | `~/.config/herdr-app/settings.json` | **Nix, out of store** | `mkOutOfStoreSymlink` into [config/herdr-app/settings.json](../config/herdr-app/settings.json) — see "The one file the app writes" |
 | `layouts/`, `mods/.state/`, docs, sockets, `installed.json` | **the app** | written on first run and on every settings change; Nix must not own them |
 | launcher entry | Nix | `xdg.desktopEntries.herdr-app` (`StartupWMClass=herdr-app`, the app's Wayland app_id) |
@@ -80,6 +80,7 @@ such trick — its path is a `/nix/store` path, which the updater already refuse
 | `alt-y` | `mod.open` `float-lazygit` |
 | `alt-shift-y` | `mod.open` `float-devdash` |
 | `alt-shift-n` | `mod.open` `float-nvim` |
+| `alt-shift-m` | `mod.open` `float-mdd` (mddog's Markdown file list; also "Markdown files" in the palette) |
 | `alt-shift-f` | `terminal.open` `["xdg-open", "."]`, place `right` |
 | `alt-z`, `alt-n`, `alt-d`, `alt-t`, `alt-shift-left/right` | zoom, split right/down, new tab, prev/next tab |
 

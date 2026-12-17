@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# nfb.sh — bump the pinned upstream tools (herdr-core, herdr-app, omp, herdr) to
+# nfb.sh — bump the pinned upstream tools (herdr-core, herdr-app, omp, herdr, mddog) to
 # their latest release: modules/home/tool-pins.json (version, download url and the
 # x86_64-linux hash) and each tool's vendored assets. Every tool is PIN-ONLY: no
 # host has a flake input for any of them, so there is no `?ref=` to rewrite and no
@@ -7,7 +7,7 @@
 # surface — and with no TTY the bump loop reports and writes nothing. It never
 # runs `nix flake update`: that stays `nfu`'s job.
 #
-# Two release SOURCES behind one engine: GitHub releases (omp, herdr) and the
+# Two release SOURCES behind one engine: GitHub releases (omp, herdr, mddog) and the
 # releases.herdr.dev manifests (herdr-core, herdr-app). Only the two adapter
 # operations below know which; the engine does not.
 #
@@ -18,7 +18,7 @@ set -euo pipefail
 
 usage() {
   cat <<'EOF'
-nfb — bump the pinned tools (herdr-core, herdr-app, omp, herdr) to their latest
+nfb — bump the pinned tools (herdr-core, herdr-app, omp, herdr, mddog) to their latest
 upstream release.
 
 usage: nfb.sh [--help | --paths]
@@ -28,7 +28,7 @@ usage: nfb.sh [--help | --paths]
 For each tool in turn: reports whether a newer release exists and, on a TTY,
 asks before writing. A bump updates modules/home/tool-pins.json (version, the
 download url and the x86_64-linux hash) and re-vendors each tool's vendored
-assets (herdr's agent asset). Nothing touches flake.nix or flake.lock: all four
+assets (herdr's agent asset). Nothing touches flake.nix or flake.lock: all five
 are pin-only.
 Without a TTY it only reports.
 
@@ -86,13 +86,14 @@ trap 'rm -rf "$tmpdir"' EXIT
 # that will be pinned. Bumping the app first would either refuse a legitimate
 # pair or accept an unusable one. omp then herdr keeps the prompts in the order
 # users are used to.
-all_tools=(herdr-core herdr-app omp herdr)
+all_tools=(herdr-core herdr-app omp herdr mddog)
 
 declare -A source_kind=(
   [herdr-core]=manifest
   [herdr-app]=manifest
   [omp]=github
   [herdr]=github
+  [mddog]=github
 )
 # Manifest tools: which manifest path on releases.herdr.dev publishes them.
 declare -A manifest_kind=(
@@ -103,10 +104,12 @@ declare -A manifest_kind=(
 declare -A slug=(
   [omp]=can1357/oh-my-pi
   [herdr]=herdrdev/herdr
+  [mddog]=qu8n/mddog
 )
 declare -A asset=(
   [omp]=omp-linux-x64
   [herdr]=herdr-linux-x86_64
+  [mddog]=mdd-linux-x86_64.tar.gz
 )
 
 # Vendored assets, in lockstep with each tool's binary: upstream path at the

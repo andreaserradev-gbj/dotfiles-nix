@@ -1,0 +1,65 @@
+/* Catppuccin Mocha for mddog, built on github-dark (layout, sizes and any token left out).
+   Colors are the Mocha palette; mddog takes no alpha, so the tinted backgrounds are the
+   palette color blended over base (#1e1e2e) at the opacity noted. */
+:root {
+  --mddog-base: github-dark;
+
+  /* The terminal chrome */
+  --mddog-bg: #1e1e2e;             /* base */
+  --mddog-fg: #cdd6f4;             /* text */
+  --mddog-fg-muted: #a6adc8;       /* subtext0 */
+  --mddog-fg-bright: #b4befe;      /* lavender */
+  --mddog-selection-bg: #313244;   /* surface0 */
+  --mddog-bar-bg: #181825;         /* mantle */
+  --mddog-border: #45475a;         /* surface1 */
+  --mddog-skeleton: #313244;       /* surface0 */
+
+  /* The page */
+  --mddog-text: #cdd6f4;           /* text */
+  --mddog-text-muted: #a6adc8;     /* subtext0 */
+  --mddog-heading: #cdd6f4;        /* text */
+  --mddog-link: #89b4fa;           /* blue */
+  --mddog-accent: #cba6f7;         /* mauve */
+  --mddog-code-bg: #313244;        /* surface0 */
+  --mddog-pre-bg: #181825;         /* mantle */
+  --mddog-alt-bg: #181825;         /* mantle */
+  --mddog-rule: #45475a;           /* surface1 */
+  --mddog-mark-bg: #605955;        /* yellow 30% */
+  --mddog-match-bg: #f9e2af;       /* yellow */
+  --mddog-match-current-bg: #fab387; /* peach */
+  --mddog-match-fg: #11111b;       /* crust */
+  --mddog-match-current-fg: #11111b;
+  --mddog-hint-bg: #f9e2af;        /* yellow */
+  --mddog-hint-bg-end: #fab387;    /* peach */
+  --mddog-hint-border: #fab387;
+  --mddog-hint-fg: #11111b;        /* crust */
+  --mddog-hint-fg-typed: #6c7086;  /* overlay0 */
+  --mddog-text-selection: #414356; /* overlay2 30% */
+  --mddog-alert-note: #89b4fa;     /* blue */
+  --mddog-alert-tip: #a6e3a1;      /* green */
+  --mddog-alert-important: #cba6f7; /* mauve */
+  --mddog-alert-warning: #f9e2af;  /* yellow */
+  --mddog-alert-caution: #f38ba8;  /* red */
+  --mddog-alert-note-bar: #89b4fa;
+  --mddog-alert-tip-bar: #a6e3a1;
+  --mddog-alert-important-bar: #cba6f7;
+  --mddog-alert-warning-bar: #f9e2af;
+  --mddog-alert-caution-bar: #f38ba8;
+  --mddog-diff-add-bg: #323c3f;    /* green 15% */
+  --mddog-diff-del-bg: #3e2e40;    /* red 15% */
+  --mddog-button-bg: #313244;      /* surface0 */
+
+  /* Code, by Catppuccin's style guide roles */
+  --mddog-pl-comment: #9399b2;     /* overlay2 */
+  --mddog-pl-keyword: #cba6f7;     /* mauve */
+  --mddog-pl-string: #a6e3a1;      /* green */
+  --mddog-pl-constant: #fab387;    /* peach */
+  --mddog-pl-entity: #89b4fa;      /* blue */
+  --mddog-pl-inserted: #a6e3a1;    /* green */
+  --mddog-pl-deleted: #f38ba8;     /* red */
+  --mddog-pl-variable: #cdd6f4;    /* text */
+  --mddog-pl-tag: #89b4fa;         /* blue */
+
+  /* Code in the terminal's font (Ghostty), else the defaults */
+  --mddog-font-code: "JetBrainsMono Nerd Font", ui-monospace, Menlo;
+}

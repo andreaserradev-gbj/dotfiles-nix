@@ -360,6 +360,7 @@ case "$url" in
   https://releases.herdr.dev/app/latest.json) f="$STUB_NFB/manifest-app.json" ;;
   https://api.github.com/repos/can1357/oh-my-pi/releases/latest) f="$STUB_NFB/gh-omp.json" ;;
   https://api.github.com/repos/herdrdev/herdr/releases/latest) f="$STUB_NFB/gh-herdr.json" ;;
+  https://api.github.com/repos/qu8n/mddog/releases/latest) f="$STUB_NFB/gh-mddog.json" ;;
   https://raw.githubusercontent.com/herdrdev/herdr/*) f="$STUB_NFB/asset.ts" ;;
   *)
     echo "wget: cannot resolve ${url}" >&2
@@ -416,6 +417,8 @@ nfb_fixture() {
   pin_set herdr-app version 0.1.21
   pin_set omp version 19.4.9
   pin_set herdr version 0.9.5
+  pin_set mddog version 1.16.0
+  printf '{"tag_name":"v1.16.0","assets":[{"name":"mdd-linux-x86_64.tar.gz","digest":"sha256:ee00"}]}\n' >"$fx/nfb/gh-mddog.json"
   cp "$repo_root/config/omp/herdr-omp-agent-state.ts" \
     "$fx/repo/config/omp/herdr-omp-agent-state.ts"
   : >"$fx/nfb/prefetch.log"
@@ -606,7 +609,7 @@ case "$OUT" in
   *) fail "nfb guard fail: guard message missing" ;;
 esac
 
-# --- case 7: a full successful bump of all four tools -----------------------
+# --- case 7: a full successful bump of all five tools -----------------------
 
 nfb_fixture success
 manifest_core 0.2.0 aa07
@@ -614,10 +617,12 @@ manifest_core 0.2.0 aa07
 manifest_app 0.2.0 bb07
 gh_omp v20.0.0 sha256:cc07
 gh_herdr v0.10.0 sha256:dd07
+printf '{"tag_name":"v1.17.0","assets":[{"name":"mdd-linux-x86_64.tar.gz","digest":"sha256:ee07"}]}\n' >"$STUB_NFB/gh-mddog.json"
 stub_download herdr-core-linux-x86_64.tar.gz sha256-aa07-sri
 stub_download herdr-app-linux-x86_64.tar.gz sha256-bb07-sri
 stub_download omp-linux-x64 sha256-cc07-sri
 stub_download herdr-linux-x86_64 sha256-dd07-sri
+stub_download mdd-linux-x86_64.tar.gz sha256-ee07-sri
 run_nfb_tty y
 check_eq "nfb success: exit 0" 0 "$RC"
 check_eq "nfb success: core version" "0.2.0" "$(pin_get herdr-core version)"
@@ -634,6 +639,10 @@ check_eq "nfb success: omp hash" "sha256-cc07-sri" "$(pin_hash omp)"
 check_eq "nfb success: herdr url" \
   "https://github.com/herdrdev/herdr/releases/download/v0.10.0/herdr-linux-x86_64" \
   "$(pin_get herdr url)"
+check_eq "nfb success: mddog url" \
+  "https://github.com/qu8n/mddog/releases/download/v1.17.0/mdd-linux-x86_64.tar.gz" \
+  "$(pin_get mddog url)"
+check_eq "nfb success: mddog hash" "sha256-ee07-sri" "$(pin_hash mddog)"
 check_eq "nfb success: vendored asset re-vendored" \
   "// HERDR_INTEGRATION_VERSION=11" \
   "$(grep -m1 '^// HERDR_INTEGRATION_VERSION=' "$fx/repo/config/omp/herdr-omp-agent-state.ts")"
