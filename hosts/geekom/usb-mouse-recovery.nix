@@ -20,6 +20,10 @@ let
   recoveryScript = pkgs.writeShellScript "usb-mouse-recovery" ''
     set -u
 
+    # Wait for slow-but-working enumeration to land before checking; sleeping
+    # inside a simple service keeps it off the boot critical chain.
+    ${pkgs.coreutils}/bin/sleep 8
+
     mousePresent() {
       ${pkgs.usbutils}/bin/lsusb -d ${mouseId} >/dev/null 2>&1
     }
@@ -62,10 +66,7 @@ in
     wantedBy = [ "multi-user.target" ];
     after = [ "systemd-udevd.service" ];
     serviceConfig = {
-      Type = "oneshot";
-      # Sleep first, then check: long enough for a slow-but-working enumeration to
-      # land, short enough to recover before anyone reaches for the mouse.
-      ExecStartPre = "${pkgs.coreutils}/bin/sleep 8";
+      Type = "simple";
       ExecStart = "${recoveryScript}";
       # The sysfs bind/unbind paths are root-owned writes no hardening sandbox can
       # allow, so this runs unsandboxed on purpose.

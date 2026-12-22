@@ -20,12 +20,18 @@
 - **geekom: the Razer Basilisk V3 intermittently fails USB enumeration at
   cold boot, on ANY port** — the mouse's own controller misses the kernel's ~4 s
   retry window at power-on, and the kernel never retries, so it stays dead until
-  replug. `hosts/geekom/usb-mouse-recovery.nix` emulates that replug at boot:
-  after an 8 s settle it bounces the mouse's xHCI PCI function (`0000:c8:00.0`)
-  when `1532:0099` is absent, and is a no-op on clean boots — the BT radio and
-  the Corne are on other PCI functions, not on that one. Rear ports are still
-  preferred for latency/SS hygiene, but they are not a fix.
-  Check: `journalctl -u usb-mouse-recovery -b`.
+  replug. `hosts/geekom/usb-mouse-recovery.nix` emulates that replug at boot as
+  an async `Type = "simple"` service (with the 8 s settle inside the script so
+  it stays off the boot critical chain): it bounces the mouse's xHCI PCI
+  function (`0000:c8:00.0`) when `1532:0099` is absent, and is a no-op on clean
+  boots — the BT radio and the Corne are on other PCI functions, not on that
+  one. Rear ports are still preferred for latency/SS hygiene, but they are not a
+  fix. Check: `journalctl -u usb-mouse-recovery -b`.
+- **geekom: Docker is socket-activated, not started at boot.**
+  `features/docker/nixos.nix` sets `virtualisation.docker.enableOnBoot = false`,
+  so `docker.service` stays inactive until the first client hits `docker.socket`
+  (cold-start takes ~1.1 s; warm calls are instant). Tradeoff: containers with
+  `restart: always` do not auto-start on boot until Docker is touched.
 - **Thunderbolt peripheral: the display works but its USB features never
   appear = the device was never authorized.** A TBT monitor or dock tunnels
   DisplayPort WITHOUT authentication, so video always comes up; the

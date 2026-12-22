@@ -179,6 +179,18 @@
 
   services.fwupd.enable = true;
 
+  # Load tcp_bbr before systemd-sysctl applies BBR with fq pacing.
+  boot.kernelModules = [ "tcp_bbr" ];
+  boot.kernel.sysctl = {
+    "net.core.default_qdisc" = "fq";
+    "net.ipv4.tcp_congestion_control" = "bbr";
+  };
+
+  # Deduplicate the store on a schedule rather than on every build, and cap
+  # journal growth at 500M.
+  nix.optimise.automatic = true;
+  services.journald.settings.Journal.SystemMaxUse = "500M";
+
   # Dockerd + compose for development — defined in features/docker/nixos.nix,
   # which every host imports but only this one switches on. It also puts this
   # user in the `docker` group, which is root-equivalent; the module says what
