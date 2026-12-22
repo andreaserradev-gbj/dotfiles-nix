@@ -35,9 +35,12 @@ in
     # Compose is not part of the daemon package.
     environment.systemPackages = [ pkgs.docker-compose ];
 
-    # DELIBERATELY NOT SET: `enableOnBoot` (false still works via socket
-    # activation, but `restart: always` containers stop coming back after a
-    # reboot) and `autoPrune` — never add `--volumes` to it: that deletes every
-    # volume not attached to a RUNNING container when the timer fires.
+    # Socket-activated rather than started at boot: saves ~1 s and ~90 MiB
+    # until first use, but `restart: always` containers do not auto-start
+    # after a reboot.
+    virtualisation.docker.enableOnBoot = false;
+
+    # Never add `--volumes` to `autoPrune`: that deletes every volume not
+    # attached to a RUNNING container when the timer fires.
   };
 }
