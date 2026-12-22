@@ -121,6 +121,7 @@ bootstrap.sh           one-command install of any host, from a live ISO
 | [doc/adopting-tools.md](doc/adopting-tools.md)     | Trying a new tool and promoting it into the flake: triage, trial, promotion |
 | [doc/niri-session.md](doc/niri-session.md)         | geekom's only session: greetd → noctalia-greeter with Noctalia, recovery, why not sway/Hyprland, gotchas |
 | [doc/local-llm.md](doc/local-llm.md)               | Local LLM inference on geekom: hardware budget, tuning decisions, measured baselines, future-model protocol |
+| [doc/machine-optimization.md](doc/machine-optimization.md) | Measured geekom tuning record: before/after benchmarks and keep/reject verdicts for `#1`–`#7`, ephemeral commands |
 | [doc/herdr.md](doc/herdr.md)                       | herdr (agent workspace manager): zellij coexistence, what Nix owns, tag-bump checklist (`nfb`), keymap and state gotchas |
 | [doc/omp.md](doc/omp.md)                           | omp / oh-my-pi (coding agent): Nix-owned vs stateful, MCP servers, per-host API key |
 | [doc/herdr-app.md](doc/herdr-app.md)               | herdr-app (desktop client on herdr-core): ownership, the write-through `settings.json`, keymap, inert self-updater, manifest bumps |
