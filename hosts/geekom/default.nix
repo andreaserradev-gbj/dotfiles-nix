@@ -177,19 +177,29 @@
   # showing "100% GPU" is the check (doc/local-llm.md).
   services.ollama.environmentVariables.OLLAMA_IGPU_ENABLE = "1";
 
+  # Wait until Plymouth releases DRM master before Vulkan GPU discovery probes
+  # 0000:c6:00.0.
+  systemd.services.ollama.after = [ "plymouth-quit-wait.service" ];
+
   services.fwupd.enable = true;
 
-  # Load tcp_bbr before systemd-sysctl applies BBR with fq pacing.
+  # Load tcp_bbr before systemd-sysctl applies BBR with fq pacing. Panic on
+  # lockups so efi_pstore captures a trace before a hard power-off.
   boot.kernelModules = [ "tcp_bbr" ];
   boot.kernel.sysctl = {
     "net.core.default_qdisc" = "fq";
     "net.ipv4.tcp_congestion_control" = "bbr";
+    "kernel.hardlockup_panic" = 1;
+    "kernel.softlockup_panic" = 1;
   };
 
-  # Deduplicate the store on a schedule rather than on every build, and cap
-  # journal growth at 500M.
+  # Deduplicate the store on a schedule rather than on every build, cap journal
+  # growth at 500M, and sync every 5s so early-boot logs survive a hard freeze.
   nix.optimise.automatic = true;
-  services.journald.settings.Journal.SystemMaxUse = "500M";
+  services.journald.settings.Journal = {
+    SystemMaxUse = "500M";
+    SyncIntervalSec = "5s";
+  };
 
   # Dockerd + compose for development — defined in features/docker/nixos.nix,
   # which every host imports but only this one switches on. It also puts this

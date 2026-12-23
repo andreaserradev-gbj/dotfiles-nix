@@ -17,16 +17,17 @@
 - **`nix flake check` does not check `nixosConfigurations`.** Use
   `./scripts/verify.sh`; it runs the static gates and then host evaluation
   through `./scripts/check-hosts.sh` ([doc/workflow.md](workflow.md)).
-- **geekom: the Razer Basilisk V3 intermittently fails USB enumeration at
-  cold boot, on ANY port** — the mouse's own controller misses the kernel's ~4 s
-  retry window at power-on, and the kernel never retries, so it stays dead until
-  replug. `hosts/geekom/usb-mouse-recovery.nix` emulates that replug at boot as
-  an async `Type = "simple"` service (with the 8 s settle inside the script so
-  it stays off the boot critical chain): it bounces the mouse's xHCI PCI
-  function (`0000:c8:00.0`) when `1532:0099` is absent, and is a no-op on clean
-  boots — the BT radio and the Corne are on other PCI functions, not on that
-  one. Rear ports are still preferred for latency/SS hygiene, but they are not a
-  fix. Check: `journalctl -u usb-mouse-recovery -b`.
+- **geekom: the Razer Basilisk V3 intermittently fails USB enumeration after
+  reboots or hard power-offs** — when its MCU wedges (`error -71` / `unable to
+  enumerate`), AMD's rear root-hub ports on `0000:c8:00.0` lack per-port VBUS
+  power switching, so software `xhci_hcd` unbind/rebind cannot power-cycle it.
+  The internal front-panel GenesysLogic hub (`05e3:0610` / `05e3:0622`) DOES
+  support PPPS: plugging the mouse into one of those ports lets
+  `hosts/geekom/usb-mouse-recovery.nix` perform a true VBUS power cycle via
+  `uhubctl` (only on unenumerated ports, leaving other devices untouched),
+  falling back to a PCI reset + xHCI rebind of `0000:c8:00.0` for rear ports.
+  Enabling BIOS ErP / disabling USB power in S5 also prevents the MCU from
+  staying wedged across power-off. Check: `journalctl -u usb-mouse-recovery -b`.
 - **geekom: Docker is socket-activated, not started at boot.**
   `features/docker/nixos.nix` sets `virtualisation.docker.enableOnBoot = false`,
   so `docker.service` stays inactive until the first client hits `docker.socket`
