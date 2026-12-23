@@ -1,8 +1,8 @@
 {
   "omp": {
-    "version": "19.8.9",
-    "url": "https://github.com/can1357/oh-my-pi/releases/download/v19.8.9/omp-linux-x64",
-    "x86_64-linux": "sha256-nnvBIXmG7b9AwBP6ibQbztO4vv1Ce6znNtCqdEFRCOk="
+    "version": "19.8.11",
+    "url": "https://github.com/can1357/oh-my-pi/releases/download/v19.8.11/omp-linux-x64",
+    "x86_64-linux": "sha256-nNM7NxQQ67/7NiuF/nJDFhNxp8OBDOZjoiFrxX6OGTY="
   },
   "herdr": {
     "version": "0.9.5",
@@ -21,8 +21,8 @@
     "x86_64-linux": "sha256-wneaGD2NrlGD4Io0krf8sk6V1domOGQoNlqISpwCBm0="
   },
   "mddog": {
-    "version": "2.0.0",
-    "url": "https://github.com/qu8n/mddog/releases/download/v2.0.0/mdd-linux-x86_64.tar.gz",
-    "x86_64-linux": "sha256-4sTFdOyJ7BPP+TPJeq7KTUtzIrYUI51MFMdW0cW5dco="
+    "version": "2.0.1",
+    "url": "https://github.com/qu8n/mddog/releases/download/v2.0.1/mdd-linux-x86_64.tar.gz",
+    "x86_64-linux": "sha256-7bpjdPcDa21zJoFJ3L33hpmgZNYYNYZ7hsUR/L5lr80="
   }
 }
