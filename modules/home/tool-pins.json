@@ -21,8 +21,8 @@
     "x86_64-linux": "sha256-wneaGD2NrlGD4Io0krf8sk6V1domOGQoNlqISpwCBm0="
   },
   "mddog": {
-    "version": "2.0.1",
-    "url": "https://github.com/qu8n/mddog/releases/download/v2.0.1/mdd-linux-x86_64.tar.gz",
-    "x86_64-linux": "sha256-7bpjdPcDa21zJoFJ3L33hpmgZNYYNYZ7hsUR/L5lr80="
+    "version": "2.0.2",
+    "url": "https://github.com/qu8n/mddog/releases/download/v2.0.2/mdd-linux-x86_64.tar.gz",
+    "x86_64-linux": "sha256-d/kydMYSGkPoGp4A1iO6eaJSngbGUsTa80HmZUas1/4="
   }
 }
