@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# nfb.sh — bump the pinned upstream tools (herdr-core, herdr-app, omp, herdr, mddog) to
+# nfb.sh — bump the pinned upstream tools (herdr-core, herdr-app, herdr-nvim, omp, herdr, mddog) to
 # their latest release: modules/home/tool-pins.json (version, download url and the
 # x86_64-linux hash) and each tool's vendored assets. Every tool is PIN-ONLY: no
 # host has a flake input for any of them, so there is no `?ref=` to rewrite and no
@@ -18,7 +18,7 @@ set -euo pipefail
 
 usage() {
   cat <<'EOF'
-nfb — bump the pinned tools (herdr-core, herdr-app, omp, herdr, mddog) to their latest
+nfb — bump the pinned tools (herdr-core, herdr-app, herdr-nvim, omp, herdr, mddog) to their latest
 upstream release.
 
 usage: nfb.sh [--help | --paths]
@@ -86,11 +86,12 @@ trap 'rm -rf "$tmpdir"' EXIT
 # that will be pinned. Bumping the app first would either refuse a legitimate
 # pair or accept an unusable one. omp then herdr keeps the prompts in the order
 # users are used to.
-all_tools=(herdr-core herdr-app omp herdr mddog)
+all_tools=(herdr-core herdr-app herdr-nvim omp herdr mddog)
 
 declare -A source_kind=(
   [herdr-core]=manifest
   [herdr-app]=manifest
+  [herdr-nvim]=github
   [omp]=github
   [herdr]=github
   [mddog]=github
@@ -102,11 +103,13 @@ declare -A manifest_kind=(
 )
 # GitHub tools: repository and the release asset name pinned for x86_64-linux.
 declare -A slug=(
+  [herdr-nvim]=ChmaraX/herdr-nvim
   [omp]=can1357/oh-my-pi
   [herdr]=herdrdev/herdr
   [mddog]=qu8n/mddog
 )
 declare -A asset=(
+  [herdr-nvim]=herdr-nvim-app-x86_64-unknown-linux-gnu.tar.gz
   [omp]=omp-linux-x64
   [herdr]=herdr-linux-x86_64
   [mddog]=mdd-linux-x86_64.tar.gz
@@ -413,6 +416,8 @@ bump_tool() {
   git status --short
   if [ "$tool" = herdr ]; then
     printf '!! manual: npx skills add herdrdev/herdr --skill herdr -g   (the herdr skill is npx-managed, not vendored)\n'
+  elif [ "$tool" = herdr-nvim ]; then
+    printf '!! manual: after rebuild, run herdr-nvim-setup with herdr-app open to refresh the installed mods\n'
   fi
 }
 

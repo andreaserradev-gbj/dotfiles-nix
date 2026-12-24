@@ -358,6 +358,7 @@ done
 case "$url" in
   https://releases.herdr.dev/core/latest.json) f="$STUB_NFB/manifest-core.json" ;;
   https://releases.herdr.dev/app/latest.json) f="$STUB_NFB/manifest-app.json" ;;
+  https://api.github.com/repos/ChmaraX/herdr-nvim/releases/latest) f="$STUB_NFB/gh-herdr-nvim.json" ;;
   https://api.github.com/repos/can1357/oh-my-pi/releases/latest) f="$STUB_NFB/gh-omp.json" ;;
   https://api.github.com/repos/herdrdev/herdr/releases/latest) f="$STUB_NFB/gh-herdr.json" ;;
   https://api.github.com/repos/qu8n/mddog/releases/latest) f="$STUB_NFB/gh-mddog.json" ;;
@@ -415,9 +416,11 @@ nfb_fixture() {
   # bumps (via nfb/nup) do not break these tests while keeping the live schema.
   pin_set herdr-core version 0.1.23
   pin_set herdr-app version 0.1.21
+  pin_set herdr-nvim version 1.4.0
   pin_set omp version 19.4.9
   pin_set herdr version 0.9.5
   pin_set mddog version 1.16.0
+  printf '{"tag_name":"v1.4.0","assets":[{"name":"herdr-nvim-app-x86_64-unknown-linux-gnu.tar.gz","digest":"sha256:ff00"}]}\n' >"$fx/nfb/gh-herdr-nvim.json"
   printf '{"tag_name":"v1.16.0","assets":[{"name":"mdd-linux-x86_64.tar.gz","digest":"sha256:ee00"}]}\n' >"$fx/nfb/gh-mddog.json"
   cp "$repo_root/config/omp/herdr-omp-agent-state.ts" \
     "$fx/repo/config/omp/herdr-omp-agent-state.ts"
@@ -609,17 +612,19 @@ case "$OUT" in
   *) fail "nfb guard fail: guard message missing" ;;
 esac
 
-# --- case 7: a full successful bump of all five tools -----------------------
+# --- case 7: a full successful bump of all pinned tools ---------------------
 
 nfb_fixture success
 manifest_core 0.2.0 aa07
 # No core_min in this manifest: the key must be REMOVED, not left stale.
 manifest_app 0.2.0 bb07
+printf '{"tag_name":"v1.5.0","assets":[{"name":"herdr-nvim-app-x86_64-unknown-linux-gnu.tar.gz","digest":"sha256:ff07"}]}\n' >"$STUB_NFB/gh-herdr-nvim.json"
 gh_omp v20.0.0 sha256:cc07
 gh_herdr v0.10.0 sha256:dd07
 printf '{"tag_name":"v1.17.0","assets":[{"name":"mdd-linux-x86_64.tar.gz","digest":"sha256:ee07"}]}\n' >"$STUB_NFB/gh-mddog.json"
 stub_download herdr-core-linux-x86_64.tar.gz sha256-aa07-sri
 stub_download herdr-app-linux-x86_64.tar.gz sha256-bb07-sri
+stub_download herdr-nvim-app-x86_64-unknown-linux-gnu.tar.gz sha256-ff07-sri
 stub_download omp-linux-x64 sha256-cc07-sri
 stub_download herdr-linux-x86_64 sha256-dd07-sri
 stub_download mdd-linux-x86_64.tar.gz sha256-ee07-sri
@@ -632,6 +637,10 @@ check_eq "nfb success: core url" \
 check_eq "nfb success: core hash" "sha256-aa07-sri" "$(pin_hash herdr-core)"
 check_eq "nfb success: app version" "0.2.0" "$(pin_get herdr-app version)"
 check_eq "nfb success: app core_min removed" "" "$(pin_get herdr-app core_min)"
+check_eq "nfb success: herdr-nvim url" \
+  "https://github.com/ChmaraX/herdr-nvim/releases/download/v1.5.0/herdr-nvim-app-x86_64-unknown-linux-gnu.tar.gz" \
+  "$(pin_get herdr-nvim url)"
+check_eq "nfb success: herdr-nvim hash" "sha256-ff07-sri" "$(pin_hash herdr-nvim)"
 check_eq "nfb success: omp url" \
   "https://github.com/can1357/oh-my-pi/releases/download/v20.0.0/omp-linux-x64" \
   "$(pin_get omp url)"

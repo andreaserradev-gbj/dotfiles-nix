@@ -65,6 +65,9 @@
     "alt-t": "tab.new",
     "alt-shift-left": "tab.prev",
     "alt-shift-right": "tab.next",
+    "alt-e": "mod.open:herdr-nvim",
+    "alt-o": "herdr-nvim.pick",
+    "alt-shift-e": "herdr-nvim.reveal",
     "alt-y": {
       "command": "mod.open",
       "args": {

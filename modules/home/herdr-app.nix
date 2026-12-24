@@ -19,11 +19,13 @@
 let
   herdrApp = pkgs.callPackage ./herdr-app-prebuilt.nix { };
   herdrCore = pkgs.callPackage ./herdr-core-prebuilt.nix { };
+  herdrNvim = pkgs.callPackage ./herdr-nvim-prebuilt.nix { };
 in
 lib.mkIf (osConfig.local.dev.enable && osConfig.local.desktop.enable) {
   home.packages = [
     herdrApp
     herdrCore
+    herdrNvim
   ];
 
   # Store links: read-only is correct here. keys.json matches none of the
