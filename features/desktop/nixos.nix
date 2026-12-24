@@ -124,14 +124,34 @@ in
     # avoids the race window; this makes the residual crash self-heal.
     systemd.services.bluetooth.serviceConfig.Restart = "on-failure";
 
-    # Printing, plus the mDNS that finds the printer. Same shape as Bluetooth
-    # above, for the same reason: GNOME turns avahi on, so printer discovery
-    # would vanish on the GNOME-less host while cupsd kept running. `nssmdns4`
-    # resolves `.local` names through NSS, so a stored `ipp://<host>.local`
-    # queue keeps working. NO DRIVERS ON PURPOSE: the target advertises
-    # `_ipp._tcp`, so CUPS drives it with no PPD; `hplip` is the fallback if
-    # that turns out to be false, not the starting point.
-    services.printing.enable = true;
+    # Printing, plus the mDNS that resolves `.local` names. Explicit `avahi`
+    # matches Bluetooth above: GNOME enables it implicitly, so `.local` printing
+    # and scanning would break on the GNOME-less host without it.
+    #
+    # Declared with a static driverless PPD (from `driverless cat`) rather than
+    # `model = "everywhere"` or `cups-browsed`: `lpadmin -m everywhere` probes
+    # the printer in `cups-post-start` (`set -e`) and fails `cups.service` when
+    # the printer is off, while `cups-browsed` drops and duplicates queues.
+    services.printing = {
+      enable = true;
+      browsed.enable = false;
+      drivers = [
+        (pkgs.runCommand "hp-envy-4500-ppd" { } ''
+          install -Dm444 ${../../config/cups/hp-envy-4500.ppd} $out/share/cups/model/hp-envy-4500.ppd
+        '')
+      ];
+    };
+    hardware.printers = {
+      ensurePrinters = [
+        {
+          name = "HP_ENVY_4500";
+          description = "HP ENVY 4500 series";
+          deviceUri = "ipp://HP5065F3B1C0AA.local:631/ipp/print";
+          model = "hp-envy-4500.ppd";
+        }
+      ];
+      ensureDefaultPrinter = "HP_ENVY_4500";
+    };
     services.avahi = {
       enable = true;
       nssmdns4 = true;
