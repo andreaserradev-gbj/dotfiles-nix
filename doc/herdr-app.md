@@ -16,7 +16,8 @@ other.
 
 | artifact | owned by | how it gets there |
 |---|---|---|
-| `herdr-app`, `herdr-core` (+ `hc`) | Nix | prebuilt FODs ([herdr-app-prebuilt.nix](../modules/home/herdr-app-prebuilt.nix), [herdr-core-prebuilt.nix](../modules/home/herdr-core-prebuilt.nix)) from the `herdr-app` / `herdr-core` entries in [tool-pins.json](../modules/home/tool-pins.json) |
+| `herdr-app`, `herdr-core` (+ `hc`), `herdr-nvim` (+ `herdr-nvim-setup`) | Nix | prebuilt FODs ([herdr-app-prebuilt.nix](../modules/home/herdr-app-prebuilt.nix), [herdr-core-prebuilt.nix](../modules/home/herdr-core-prebuilt.nix), [herdr-nvim-prebuilt.nix](../modules/home/herdr-nvim-prebuilt.nix)) from [tool-pins.json](../modules/home/tool-pins.json) |
+| `~/.config/herdr-app/mods/herdr-nvim{,-header}/` | **herdr-nvim-setup** | staged from the Nix-patched bundle into writable mod folders (`.cache/` must be writable for previews); run `herdr-nvim-setup` with `herdr-app` open after first install or a pin bump |
 | `~/.config/herdr-app/keys.json` | Nix | `xdg.configFile` store link from the verbatim asset [config/herdr-app/keys.json](../config/herdr-app/keys.json) |
 | `~/.config/herdr-app/themes/catppuccin-mocha.json` | Nix | store link from [config/herdr-app/themes/catppuccin-mocha.json](../config/herdr-app/themes/catppuccin-mocha.json) |
 | `~/.config/herdr-app/mods/float-{lazygit,nvim,devdash,mdd}/` | Nix | store links, **per folder** — copies of the same code on purpose: a mod cannot import from another mod's folder |
@@ -77,6 +78,7 @@ such trick — its path is a `/nix/store` path, which the updater already refuse
 
 | keys | action |
 |---|---|
+| `alt-e`, `alt-o`, `alt-shift-e` | `herdr-nvim`: toggle sidebar + tree, agent-files picker, reveal in tree (`alt-*` avoids niri's `Mod+O` and `Mod+Shift+E`) |
 | `alt-y` | `mod.open` `float-lazygit` |
 | `alt-shift-y` | `mod.open` `float-devdash` |
 | `alt-shift-n` | `mod.open` `float-nvim` |
