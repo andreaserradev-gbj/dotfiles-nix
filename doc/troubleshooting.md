@@ -20,14 +20,17 @@
 - **geekom: the Razer Basilisk V3 intermittently fails USB enumeration after
   reboots or hard power-offs** — when its MCU wedges (`error -71` / `unable to
   enumerate`), AMD's rear root-hub ports on `0000:c8:00.0` lack per-port VBUS
-  power switching, so software `xhci_hcd` unbind/rebind cannot power-cycle it.
-  The internal front-panel GenesysLogic hub (`05e3:0610` / `05e3:0622`) DOES
-  support PPPS: plugging the mouse into one of those ports lets
+  power switching, so software `xhci_hcd` unbind/rebind cannot power-cycle it,
+  and writing `1` to `/sys/bus/pci/devices/0000:c8:00.0/reset` (`pm bus`, no
+  FLR, sharing internal bridge `0000:00:08.3` with the USB4/Thunderbolt
+  controllers) triggers an `amdgpu` fence timeout and hard reboot on Strix
+  Point. The internal front-panel GenesysLogic hub (`05e3:0610` / `05e3:0622`)
+  DOES support PPPS: plugging the mouse into one of those ports lets
   `hosts/geekom/usb-mouse-recovery.nix` perform a true VBUS power cycle via
-  `uhubctl` (only on unenumerated ports, leaving other devices untouched),
-  falling back to a PCI reset + xHCI rebind of `0000:c8:00.0` for rear ports.
-  Enabling BIOS ErP / disabling USB power in S5 also prevents the MCU from
-  staying wedged across power-off. Check: `journalctl -u usb-mouse-recovery -b`.
+  `uhubctl` (only on unenumerated ports, leaving other devices untouched); rear
+  ports require a manual replug. Enabling BIOS ErP / disabling USB power in S5
+  also prevents the MCU from staying wedged across power-off. Check:
+  `journalctl -u usb-mouse-recovery -b`.
 - **geekom: Docker is socket-activated, not started at boot.**
   `features/docker/nixos.nix` sets `virtualisation.docker.enableOnBoot = false`,
   so `docker.service` stays inactive until the first client hits `docker.socket`

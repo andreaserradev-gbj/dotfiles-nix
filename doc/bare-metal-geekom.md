@@ -210,9 +210,9 @@ rfkill list bluetooth            # neither soft nor hard blocked
 > not imply working Bluetooth. `rfkill unblock bluetooth` if either block is set.
 
 Pair from GNOME Settings → Bluetooth, driving it with the wired mouse. If the
-wired mouse itself is dead after a cold boot, that is the separate xHCI
-enumeration failure, not Bluetooth: `hosts/geekom/usb-mouse-recovery.nix` bounces
-the controller at boot when it is missing, and
+wired mouse itself is dead after a cold boot, that is the separate USB
+enumeration failure, not Bluetooth: `hosts/geekom/usb-mouse-recovery.nix` cycles
+VBUS on the front-panel PPPS hub at boot when it is missing, and
 [doc/troubleshooting.md](troubleshooting.md) has the check. Keyboard only:
 
 ```sh

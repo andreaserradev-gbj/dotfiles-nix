@@ -1,19 +1,17 @@
 # Auto-recovery for the Razer Basilisk V3 when USB enumeration fails at boot.
-# Cycles VBUS on any unenumerated port of the internal PPPS GenesysLogic hub
-# first (a true software replug), then falls back to PCI reset + xHCI rebind
-# of `c8:00.0` for rear root ports (doc/troubleshooting.md).
+# Cycles VBUS on unenumerated ports of the internal PPPS GenesysLogic hub via
+# uhubctl; rear root ports on `0000:c8:00.0` lack PPPS and its `pm bus` PCI
+# reset triggers a hard reboot on Strix Point (doc/troubleshooting.md).
 {
   pkgs,
   ...
 }:
 
 let
-  # Vendor:product of the Razer Basilisk V3, the PPPS GenesysLogic USB2 hub,
-  # and the xHCI PCI function carrying both (bus numbers can shift across boots).
+  # Vendor:product of the Razer Basilisk V3 and the PPPS GenesysLogic USB2 hub.
   mouseId = "1532:0099";
   pppsHubVendor = "05e3";
   pppsHubProduct = "0610";
-  xhciPci = "0000:c8:00.0";
 
   recoveryScript = pkgs.writeShellScript "usb-mouse-recovery" ''
     set -u
@@ -44,8 +42,8 @@ let
 
     echo "usb-mouse-recovery: mouse ${mouseId} absent — starting recovery"
 
-    # Stage 1: real VBUS power cycle on empty/failed ports of the PPPS hub
-    # (uhubctl automatically cycles its paired USB3 hub so VBUS drops).
+    # Real VBUS power cycle on empty/failed ports of the PPPS hub (uhubctl
+    # automatically cycles its paired USB3 hub so VBUS drops).
     for hubDir in /sys/bus/usb/devices/*; do
       [ -r "$hubDir/idVendor" ] && [ -r "$hubDir/idProduct" ] || continue
       if [ "$(<"$hubDir/idVendor")" = "${pppsHubVendor}" ] &&
@@ -68,27 +66,8 @@ let
       fi
     done
 
-    # Stage 2: unbind, hardware PCI reset, and rebind of the xHCI controller.
-    echo "usb-mouse-recovery: bouncing xHCI controller ${xhciPci}"
-    if echo "${xhciPci}" > /sys/bus/pci/drivers/xhci_hcd/unbind 2>/dev/null; then
-      if [ -w "/sys/bus/pci/devices/${xhciPci}/reset" ]; then
-        echo 1 > "/sys/bus/pci/devices/${xhciPci}/reset" 2>/dev/null || true
-      fi
-      ${pkgs.coreutils}/bin/sleep 2
-      echo "${xhciPci}" > /sys/bus/pci/drivers/xhci_hcd/bind || true
-    else
-      echo "usb-mouse-recovery: unbind failed — falling back to module reload"
-      ${pkgs.kmod}/bin/modprobe -r xhci_hcd 2>/dev/null || true
-      ${pkgs.coreutils}/bin/sleep 1
-      ${pkgs.kmod}/bin/modprobe xhci_hcd || true
-    fi
-
-    if waitForMouse; then
-      echo "usb-mouse-recovery: mouse recovered"
-    else
-      echo "usb-mouse-recovery: mouse still absent after bounce — manual replug needed"
-      exit 1
-    fi
+    echo "usb-mouse-recovery: mouse still absent — manual replug needed (use a front-panel PPPS port for auto-recovery)"
+    exit 1
   '';
 in
 {
@@ -101,7 +80,7 @@ in
     serviceConfig = {
       Type = "simple";
       ExecStart = "${recoveryScript}";
-      # Sysfs bind/unbind, PCI reset, and uhubctl require direct root device access.
+      # uhubctl needs direct access to USB hub device nodes.
       PrivateDevices = false;
     };
   };

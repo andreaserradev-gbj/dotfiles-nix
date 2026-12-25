@@ -13,9 +13,9 @@
   imports = [
     ./hardware-configuration.nix
 
-    # Cold-boot enumeration failure of the Razer Basilisk V3; auto-bounces the
-    # mouse's xHCI controller when it is absent. Geekom-only IDs, so it lives
-    # with this host — see doc/troubleshooting.md.
+    # Cold-boot enumeration failure of the Razer Basilisk V3; cycles VBUS on
+    # unenumerated ports of the front-panel PPPS hub when it is absent.
+    # Geekom-only IDs, so it lives with this host — see doc/troubleshooting.md.
     ./usb-mouse-recovery.nix
 
     # greetd + noctalia-greeter: the only path in now that session = "niri"
