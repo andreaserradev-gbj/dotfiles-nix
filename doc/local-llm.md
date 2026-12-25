@@ -176,7 +176,7 @@ Every knob here has a measurement behind it; these verdicts are the record:
 | `OLLAMA_GPU_OVERHEAD` | 0 (default) | makes the scheduler assume less VRAM (conservative packing) — relevant only if ollama must refuse loads while a game hogs GTT; not needed today |
 | runner flags (`-b/-ub 512`, `--context-shift`, `--keep 4`) | daemon-fixed | not user-tunable via env; the ub 512 pin costs mid-depth prefill vs mainline (runner A/B above), decode unaffected |
 
-Package: `unstablePkgs.ollama-vulkan`. Vulkan-not-ROCm is the standing choice:
+Package: `pkgs.ollama-vulkan` (stable nixpkgs). Vulkan-not-ROCm is the standing choice:
 ROCm on this part is the reported 6.42 tok/s (ollama#9999 — an
 `HSA_OVERRIDE_GFX_VERSION=11.5.1` workaround on the same Ryzen AI 9 HX 370,
 2.5× *slower* than CPU-only there), against the measured 29-31 tok/s Vulkan
