@@ -2,7 +2,6 @@
   lib,
   osConfig,
   pkgs,
-  unstablePkgs,
   ...
 }:
 # agy — Google Antigravity (CLI + App + IDE), adopted per doc/adopting-tools.md.
@@ -12,29 +11,56 @@
 # same gate as the IDE on purpose — one host, one sign-in, and hplaptop never
 # gets a subscription-bound binary it has no use for.
 #
-# All three packages are unfree, come from the unstable pin, and are installed
+# All three packages are unfree, reuse the stable nixpkgs derivations with
+# upstream release pins from tool-pins.json (`nfb`), and are installed
 # UNMODIFIED: Google's terms permit the harness through its supported
 # interfaces and prohibit modifying or bypassing it (doc/agy.md, "Policy").
 # Never patch, wrap or script agy.
 let
-  # `unstablePkgs` is legacyPackages — a set with no `config`, so the stable
-  # tree's allowUnfreePredicate (modules/nixos/common.nix) does not reach these
-  # packages. A second instance from the SAME pin keeps the allow-list local and
-  # leaves every other unstable consumer byte-identical.
+  # Local allowUnfreePredicate on pkgs.path keeps these unfree entries out of
+  # modules/nixos/common.nix so hplaptop's closure stays untouched.
   #
-  # `localSystem`, not `system`: same drvPath, no deprecated argument form. This
-  # is a package SET, not a nixosSystem.
-  denied = [
+  # `localSystem`, not `system`: same drvPath, no deprecated argument form.
+  allowed = [
     "antigravity-cli"
     "antigravity-hub"
     "antigravity-ide"
   ];
-  agyPkgs = import unstablePkgs.path {
+  agyPkgs = import pkgs.path {
     localSystem = {
       system = pkgs.stdenv.hostPlatform.system;
     };
-    config.allowUnfreePredicate = p: builtins.elem (lib.getName p) denied;
+    config.allowUnfreePredicate = p: builtins.elem (lib.getName p) allowed;
   };
+
+  pins = builtins.fromJSON (builtins.readFile ./tool-pins.json);
+  pinPkg =
+    base: pin:
+    base.overrideAttrs (old: {
+      inherit (pin) version;
+      src = pkgs.fetchurl {
+        inherit (pin) url;
+        hash = pin."x86_64-linux";
+      };
+      passthru =
+        (old.passthru or { }) // lib.optionalAttrs (pin ? vscodeVersion) { inherit (pin) vscodeVersion; };
+    });
+
+  antigravity-cli = pinPkg agyPkgs.antigravity-cli pins.antigravity-cli;
+  # Upstream renamed the hub executable from `antigravity` to `antigravity-app`
+  # inside the tarball; wrap whichever exists so both old and new tarballs build.
+  antigravity-hub = (pinPkg agyPkgs.antigravity-hub pins.antigravity-hub).overrideAttrs {
+    postFixup = ''
+      hub_bin="$out/share/antigravity/antigravity-app"
+      [ -x "$hub_bin" ] || hub_bin="$out/share/antigravity/antigravity"
+      makeShellWrapper "$hub_bin" $out/bin/antigravity \
+        "''${gappsWrapperArgs[@]}" \
+        --add-flags "\''${NIXOS_OZONE_WL:+\''${WAYLAND_DISPLAY:+--ozone-platform-hint=auto --enable-features=WaylandWindowDecorations}}"
+    '';
+  };
+  # buildVscode checks vscodeVersion at eval time for wrapper flags; if upstream
+  # jumps past what stable's buildVscode supports, override or bump nixpkgs.
+  antigravity-ide = pinPkg agyPkgs.antigravity-ide pins.antigravity-ide;
 
   context7Wrapper = pkgs.callPackage ./agy-context7.nix { };
 
@@ -96,9 +122,9 @@ let
 in
 lib.mkIf (osConfig.local.dev.enable && osConfig.local.desktop.enable) {
   home.packages = [
-    agyPkgs.antigravity-cli
-    agyPkgs.antigravity-hub
-    agyPkgs.antigravity-ide
+    antigravity-cli
+    antigravity-hub
+    antigravity-ide
     # The context7 MCP server as agy reaches it. Installed here (not in its own
     # module) so the handshake is testable without agy: the wrapper reads the
     # key at process start, agy's mcp_config.json only names this binary.

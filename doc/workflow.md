@@ -312,17 +312,19 @@ The input exists in [flake.nix](../flake.nix) today, and the binding is
 **passed to every host**: `specialArgs` on each `nixosConfigurations` entry
 carries `unstablePkgs = nixpkgs-unstable.legacyPackages.<system>`. What keeps
 the blast radius small is the *lazy forcing*: the second tree is evaluated
-only on first reference, and the referencing sites are `ollama-vulkan` in
-[hosts/geekom/default.nix](../hosts/geekom/default.nix) and `agy` in
-[modules/home/agy.nix](../modules/home/agy.nix) — the latter behind the
-`local.dev.enable` gate.
+only on first reference, and the sole active consumer is `ollama-vulkan` in
+[hosts/geekom/default.nix](../hosts/geekom/default.nix).
 hplaptop receives the binding and her closure is byte-identical
 (`check-hosts.sh` is the proof: her drvPath has never moved across this
 refactor). So the rule for new code is: reference `unstablePkgs` from a host
 file, or from a shared module **behind the dev gate** — never from shared
 code every host evaluates unconditionally.
 
-Adopted for two packages so far:
+Adopted for one package today (`agy` moved to upstream pins in
+[tool-pins.json](../modules/home/tool-pins.json), bumped by `nfb`, overriding
+stable `pkgs` derivations in [modules/home/agy.nix](../modules/home/agy.nix)
+behind the `local.dev.enable && local.desktop.enable` gate — see
+[doc/agy.md](agy.md)):
 
 - `ollama-vulkan` on geekom
   ([hosts/geekom/default.nix](../hosts/geekom/default.nix), 2026-09-11): 0.32.15+
@@ -333,18 +335,6 @@ Adopted for two packages so far:
   [doc/local-llm.md](local-llm.md)). The older caution against pulling ollama
   from unstable mid-cycle was written without measurements and is superseded by
   that doc.
-- `agy` on geekom ([modules/home/agy.nix](../modules/home/agy.nix)), CLI, App
-  (`antigravity-hub` 2.32.1), and IDE together: the stable branch trails it —
-  `antigravity-cli` 1.5.13 against unstable's 1.5.21, the version adopted and
-  recorded in [doc/agy.md](agy.md) — while `antigravity-hub` (2.32.1) and
-  `antigravity-ide` (2.9.0) match on both. All three are gated behind
-  `local.dev.enable && local.desktop.enable`: the gate is the blast-radius
-  control, since `agy` is subscription-bound and useless on hplaptop. They are
-  unfree and installed unmodified (Google's terms permit the harness only
-  through its supported interfaces); the module re-imports the unstable tree
-  with a local `allowUnfreePredicate` so the stable tree's allow-list stays
-  untouched and other unstable consumers do not move
-  ([doc/agy.md](agy.md), "Policy").
 
 For any NEW tool: the trade-off is a second nixpkgs evaluation (lazy, but a
 daily-moving lock entry) versus a version the stable branch will not carry
