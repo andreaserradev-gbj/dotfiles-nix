@@ -93,10 +93,8 @@
             home-manager.backupFileExtension = "backup";
             home-manager.extraSpecialArgs = {
               inherit user;
-              # The unstable tree, for modules/home/agy.nix's packages. Home
-              # Manager is a second module system with its own args: this binding
-              # is what makes the escape hatch reachable from a HM module at all.
-              # The referencing rule is the one below the host list, unchanged.
+              # Passed to HM so the escape hatch stays reachable from HM modules
+              # when needed; the referencing rule below the host list applies.
               inherit unstablePkgs;
             };
             home-manager.users.${user.username} = import ./home.nix;

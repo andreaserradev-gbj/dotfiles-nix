@@ -321,7 +321,10 @@ case "$*" in
   "hash convert --hash-algo sha256 --from base16 --to sri "*)
     printf 'sha256-%s-sri\n' "$last"
     ;;
-  "store prefetch-file --json --hash-type sha256 "*)
+  "hash convert --hash-algo sha512 --from base16 --to sri "*)
+    printf 'sha512-%s-sri\n' "$last"
+    ;;
+  "store prefetch-file --json --hash-type sha"* )
     printf '%s\n' "$last" >>"$STUB_NFB/prefetch.log"
     f="$STUB_NFB/prefetch/$(basename "$last")"
     if [ ! -f "$f" ]; then
@@ -363,6 +366,10 @@ case "$url" in
   https://api.github.com/repos/herdrdev/herdr/releases/latest) f="$STUB_NFB/gh-herdr.json" ;;
   https://api.github.com/repos/qu8n/mddog/releases/latest) f="$STUB_NFB/gh-mddog.json" ;;
   https://raw.githubusercontent.com/herdrdev/herdr/*) f="$STUB_NFB/asset.ts" ;;
+  https://storage.googleapis.com/antigravity-public/antigravity-cli/latest) f="$STUB_NFB/agy-cli-latest" ;;
+  https://storage.googleapis.com/antigravity-public/antigravity-cli/*/manifest.json) f="$STUB_NFB/agy-cli-manifest.json" ;;
+  https://antigravity-hub-auto-updater-974169037036.us-central1.run.app/manifest/latest-x64-linux.yml) f="$STUB_NFB/agy-hub.yml" ;;
+  https://antigravity-ide-auto-updater-974169037036.us-central1.run.app/api/update/linux-x64/stable/latest) f="$STUB_NFB/agy-ide.json" ;;
   *)
     echo "wget: cannot resolve ${url}" >&2
     exit 8
@@ -420,8 +427,16 @@ nfb_fixture() {
   pin_set omp version 19.4.9
   pin_set herdr version 0.9.5
   pin_set mddog version 1.16.0
+  pin_set antigravity-cli version 1.6.0
+  pin_set antigravity-hub version 2.40.0
+  pin_set antigravity-ide version 2.10.0
+  pin_set antigravity-ide vscodeVersion 1.107.0
   printf '{"tag_name":"v1.4.0","assets":[{"name":"herdr-nvim-app-x86_64-unknown-linux-gnu.tar.gz","digest":"sha256:ff00"}]}\n' >"$fx/nfb/gh-herdr-nvim.json"
   printf '{"tag_name":"v1.16.0","assets":[{"name":"mdd-linux-x86_64.tar.gz","digest":"sha256:ee00"}]}\n' >"$fx/nfb/gh-mddog.json"
+  printf '1.6.0\n' >"$fx/nfb/agy-cli-latest"
+  printf '{"platforms":{"linux-x64":{"url":"https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.0-111/linux-x64/cli_linux_x64.tar.gz","sha512":"aa11"}}}\n' >"$fx/nfb/agy-cli-manifest.json"
+  printf 'version: 2.40.0\nfiles:\n  - url: https://storage.googleapis.com/antigravity-public/antigravity-hub/2.40.0-222/linux-x64/Antigravity.AppImage\n' >"$fx/nfb/agy-hub.yml"
+  printf '{"url":"https://edgedl.me.gvt1.com/edgedl/release2/j0qc3/antigravity/stable/2.10.0-333/linux-x64/Antigravity IDE.tar.gz","sha256hash":"cc33","productVersion":"1.107.0"}\n' >"$fx/nfb/agy-ide.json"
   cp "$repo_root/config/omp/herdr-omp-agent-state.ts" \
     "$fx/repo/config/omp/herdr-omp-agent-state.ts"
   : >"$fx/nfb/prefetch.log"
@@ -622,12 +637,19 @@ printf '{"tag_name":"v1.5.0","assets":[{"name":"herdr-nvim-app-x86_64-unknown-li
 gh_omp v20.0.0 sha256:cc07
 gh_herdr v0.10.0 sha256:dd07
 printf '{"tag_name":"v1.17.0","assets":[{"name":"mdd-linux-x86_64.tar.gz","digest":"sha256:ee07"}]}\n' >"$STUB_NFB/gh-mddog.json"
+printf '1.6.5\n' >"$STUB_NFB/agy-cli-latest"
+printf '{"platforms":{"linux-x64":{"url":"https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.5-444/linux-x64/cli_linux_x64.tar.gz","sha512":"aa44"}}}\n' >"$STUB_NFB/agy-cli-manifest.json"
+printf 'version: 2.43.1\nfiles:\n  - url: https://storage.googleapis.com/antigravity-public/antigravity-hub/2.43.1-555/linux-x64/Antigravity.AppImage\n' >"$STUB_NFB/agy-hub.yml"
+printf '{"url":"https://edgedl.me.gvt1.com/edgedl/release2/j0qc3/antigravity/stable/2.11.0-666/linux-x64/Antigravity IDE.tar.gz","sha256hash":"cc66","productVersion":"1.108.0"}\n' >"$STUB_NFB/agy-ide.json"
 stub_download herdr-core-linux-x86_64.tar.gz sha256-aa07-sri
 stub_download herdr-app-linux-x86_64.tar.gz sha256-bb07-sri
 stub_download herdr-nvim-app-x86_64-unknown-linux-gnu.tar.gz sha256-ff07-sri
 stub_download omp-linux-x64 sha256-cc07-sri
 stub_download herdr-linux-x86_64 sha256-dd07-sri
 stub_download mdd-linux-x86_64.tar.gz sha256-ee07-sri
+stub_download cli_linux_x64.tar.gz sha512-aa44-sri
+stub_download Antigravity.tar.gz sha256-hub555-sri
+stub_download Antigravity%20IDE.tar.gz sha256-cc66-sri
 run_nfb_tty y
 check_eq "nfb success: exit 0" 0 "$RC"
 check_eq "nfb success: core version" "0.2.0" "$(pin_get herdr-core version)"
@@ -652,6 +674,19 @@ check_eq "nfb success: mddog url" \
   "https://github.com/qu8n/mddog/releases/download/v1.17.0/mdd-linux-x86_64.tar.gz" \
   "$(pin_get mddog url)"
 check_eq "nfb success: mddog hash" "sha256-ee07-sri" "$(pin_hash mddog)"
+check_eq "nfb success: antigravity-cli version" "1.6.5" "$(pin_get antigravity-cli version)"
+check_eq "nfb success: antigravity-cli hash" "sha512-aa44-sri" "$(pin_hash antigravity-cli)"
+check_eq "nfb success: antigravity-hub version" "2.43.1" "$(pin_get antigravity-hub version)"
+check_eq "nfb success: antigravity-hub url" \
+  "https://storage.googleapis.com/antigravity-public/antigravity-hub/2.43.1-555/linux-x64/Antigravity.tar.gz" \
+  "$(pin_get antigravity-hub url)"
+check_eq "nfb success: antigravity-hub hash" "sha256-hub555-sri" "$(pin_hash antigravity-hub)"
+check_eq "nfb success: antigravity-ide version" "2.11.0" "$(pin_get antigravity-ide version)"
+check_eq "nfb success: antigravity-ide url encoded" \
+  "https://edgedl.me.gvt1.com/edgedl/release2/j0qc3/antigravity/stable/2.11.0-666/linux-x64/Antigravity%20IDE.tar.gz" \
+  "$(pin_get antigravity-ide url)"
+check_eq "nfb success: antigravity-ide hash" "sha256-cc66-sri" "$(pin_hash antigravity-ide)"
+check_eq "nfb success: antigravity-ide vscodeVersion" "1.108.0" "$(pin_get antigravity-ide vscodeVersion)"
 check_eq "nfb success: vendored asset re-vendored" \
   "// HERDR_INTEGRATION_VERSION=11" \
   "$(grep -m1 '^// HERDR_INTEGRATION_VERSION=' "$fx/repo/config/omp/herdr-omp-agent-state.ts")"

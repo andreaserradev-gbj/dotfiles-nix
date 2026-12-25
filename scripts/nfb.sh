@@ -1,15 +1,18 @@
 #!/usr/bin/env bash
-# nfb.sh — bump the pinned upstream tools (herdr-core, herdr-app, herdr-nvim, omp, herdr, mddog) to
-# their latest release: modules/home/tool-pins.json (version, download url and the
+# nfb.sh — bump the pinned upstream tools (herdr-core, herdr-app, herdr-nvim, omp,
+# herdr, mddog, antigravity-cli, antigravity-hub, antigravity-ide) to their
+# latest release: modules/home/tool-pins.json (version, download url and the
 # x86_64-linux hash) and each tool's vendored assets. Every tool is PIN-ONLY: no
 # host has a flake input for any of them, so there is no `?ref=` to rewrite and no
 # lock to re-resolve. TTY-interactive by design — the git diff is the review
 # surface — and with no TTY the bump loop reports and writes nothing. It never
 # runs `nix flake update`: that stays `nfu`'s job.
 #
-# Two release SOURCES behind one engine: GitHub releases (omp, herdr, mddog) and the
-# releases.herdr.dev manifests (herdr-core, herdr-app). Only the two adapter
-# operations below know which; the engine does not.
+# Release SOURCES behind one engine: GitHub releases (omp, herdr, mddog,
+# herdr-nvim), releases.herdr.dev manifests (herdr-core, herdr-app), and the
+# three Antigravity upstream endpoints (antigravity-cli, antigravity-hub,
+# antigravity-ide). Only the two adapter operations below know which; the engine
+# does not.
 #
 # Exit codes: 0 ran to completion (applied, declined, or nothing new);
 #             1 a check or an apply failed, or a dependency is missing;
@@ -18,8 +21,9 @@ set -euo pipefail
 
 usage() {
   cat <<'EOF'
-nfb — bump the pinned tools (herdr-core, herdr-app, herdr-nvim, omp, herdr, mddog) to their latest
-upstream release.
+nfb — bump the pinned tools (herdr-core, herdr-app, herdr-nvim, omp, herdr, mddog,
+antigravity-cli, antigravity-hub, antigravity-ide) to their latest upstream
+release.
 
 usage: nfb.sh [--help | --paths]
 
@@ -86,7 +90,7 @@ trap 'rm -rf "$tmpdir"' EXIT
 # that will be pinned. Bumping the app first would either refuse a legitimate
 # pair or accept an unusable one. omp then herdr keeps the prompts in the order
 # users are used to.
-all_tools=(herdr-core herdr-app herdr-nvim omp herdr mddog)
+all_tools=(herdr-core herdr-app herdr-nvim omp herdr mddog antigravity-cli antigravity-hub antigravity-ide)
 
 declare -A source_kind=(
   [herdr-core]=manifest
@@ -95,6 +99,9 @@ declare -A source_kind=(
   [omp]=github
   [herdr]=github
   [mddog]=github
+  [antigravity-cli]=agy-cli
+  [antigravity-hub]=agy-hub
+  [antigravity-ide]=agy-ide
 )
 # Manifest tools: which manifest path on releases.herdr.dev publishes them.
 declare -A manifest_kind=(
@@ -149,10 +156,16 @@ fail() {
   exit 1
 }
 
-# prefetch_sri URL — the SRI hash of that URL's bytes. Callers name the failure,
-# because only they know whether the fetch was a hash source or a cross-check.
+# prefetch_sri URL [ALGO] [NAME] — the SRI hash of that URL's bytes (default
+# sha256). Pass NAME when the URL contains %20, which `nix store prefetch-file`
+# otherwise rejects as an illegal store-path character.
 prefetch_sri() {
-  nix store prefetch-file --json --hash-type sha256 "$1" | jq -r .hash
+  local url="$1" algo="${2:-sha256}" name="${3:-}"
+  if [ -n "$name" ]; then
+    nix store prefetch-file --json --hash-type "$algo" --name "$name" "$url" | jq -r .hash
+  else
+    nix store prefetch-file --json --hash-type "$algo" "$url" | jq -r .hash
+  fi
 }
 
 # tool_has_vendored_assets TOOL — true when that tool declares vendored assets.
@@ -234,8 +247,9 @@ semver_lt() {
 #        X.Y.Z — one unreachable upstream must not stop the other three bumps.
 #
 #   source_resolve_asset TOOL
-#     -> asset_url, asset_sri, asset_core_min; EXITS 1 via fail() on anything it
-#        cannot prove, and only after that may the engine write.
+#     -> asset_url, asset_sri, asset_core_min, asset_vscode_version; EXITS 1 via
+#        fail() on anything it cannot prove, and only after that may the engine
+#        write.
 #
 # Asset hashing rule (one prefetch, always): a digest the source publishes is
 # converted and, on x86_64-linux, checked against ONE download; a source with no
@@ -281,12 +295,58 @@ source_fetch_latest() {
       }
       rel_version="${rel_tag#v}"
       ;;
+    agy-cli)
+      api="https://storage.googleapis.com/antigravity-public/antigravity-cli"
+      rel_version="$(wget -qO- --timeout=30 --tries=2 "${api}/latest" | tr -d '[:space:]')" || {
+        printf '!! %s: latest version request failed\n' "$tool" >&2
+        return 1
+      }
+      [[ $rel_version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+        printf '!! %s: latest version %s is not X.Y.Z\n' "$tool" "$rel_version" >&2
+        return 1
+      }
+      rel_json="$(wget -qO- --timeout=30 --tries=2 "${api}/${rel_version}/manifest.json")" || {
+        printf '!! %s: manifest request failed (%s)\n' "$tool" "$rel_version" >&2
+        return 1
+      }
+      rel_tag="v${rel_version}"
+      ;;
+    agy-hub)
+      api="https://antigravity-hub-auto-updater-974169037036.us-central1.run.app/manifest/latest-x64-linux.yml"
+      rel_json="$(wget -qO- --timeout=30 --tries=2 "$api")" || {
+        printf '!! %s: release manifest request failed\n' "$tool" >&2
+        return 1
+      }
+      rel_version="$(awk '/^version:[[:space:]]*/ {print $2; exit}' <<<"$rel_json" | tr -d '\r')"
+      [[ $rel_version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+        printf '!! %s: manifest version %s is not X.Y.Z\n' "$tool" "$rel_version" >&2
+        return 1
+      }
+      rel_tag="v${rel_version}"
+      ;;
+    agy-ide)
+      api="https://antigravity-ide-auto-updater-974169037036.us-central1.run.app/api/update/linux-x64/stable/latest"
+      rel_json="$(wget -qO- --timeout=30 --tries=2 "$api")" || {
+        printf '!! %s: update API request failed\n' "$tool" >&2
+        return 1
+      }
+      rel_version="$(jq -er '.url' <<<"$rel_json" 2>/dev/null |
+        sed -nE 's|.*/antigravity/stable/([0-9]+\.[0-9]+\.[0-9]+)-[0-9]+/.*|\1|p')" || {
+        printf '!! %s: update JSON carries no url\n' "$tool" >&2
+        return 1
+      }
+      [[ $rel_version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+        printf '!! %s: could not parse X.Y.Z version from update url\n' "$tool" >&2
+        return 1
+      }
+      rel_tag="v${rel_version}"
+      ;;
   esac
 }
 
 source_resolve_asset() {
-  local tool="$1" name hex fetched
-  asset_url="" asset_sri="" asset_core_min=""
+  local tool="$1" name hex fetched appimg_url build_id
+  asset_url="" asset_sri="" asset_core_min="" asset_vscode_version=""
   case "${source_kind[$tool]}" in
     manifest)
       # The manifest is the only corroboration a vendor-hosted asset has, so on
@@ -332,6 +392,49 @@ source_resolve_asset() {
         printf '   no digest for %s; downloading to hash\n' "$name"
         asset_sri="$(prefetch_sri "$asset_url")" ||
           fail "$tool: cannot fetch ${asset_url} — nothing written"
+      fi
+      ;;
+    agy-cli)
+      asset_url="$(jq -er '.platforms."linux-x64".url' <<<"$rel_json")" ||
+        fail "$tool: manifest has no linux-x64 url — nothing written"
+      hex="$(jq -er '.platforms."linux-x64".sha512' <<<"$rel_json")" ||
+        fail "$tool: manifest has no linux-x64 sha512 — nothing written"
+      asset_sri="$(nix hash convert --hash-algo sha512 --from base16 --to sri "$hex")" ||
+        fail "$tool: cannot convert the manifest sha512 — nothing written"
+      if [ -n "$host_system" ]; then
+        fetched="$(prefetch_sri "$asset_url" sha512)" ||
+          fail "$tool: cannot fetch ${asset_url} — nothing written"
+        [ "$fetched" = "$asset_sri" ] ||
+          fail "$tool: manifest hash ${asset_sri} != downloaded ${fetched} — nothing written"
+        printf '   x86_64-linux: verified against the downloaded asset\n'
+      fi
+      ;;
+    agy-hub)
+      appimg_url="$(awk '/url:[[:space:]]*/ {print $NF; exit}' <<<"$rel_json" | tr -d '\r')"
+      build_id="$(cut -d/ -f6 <<<"$appimg_url" | cut -d- -f2)"
+      [[ $build_id =~ ^[0-9]+$ ]] ||
+        fail "$tool: could not parse numeric buildId from ${appimg_url} — nothing written"
+      asset_url="https://storage.googleapis.com/antigravity-public/antigravity-hub/${rel_version}-${build_id}/linux-x64/Antigravity.tar.gz"
+      # The manifest sha512 covers the AppImage, not the tarball nixpkgs unpacks.
+      printf '   no tarball digest for Antigravity.tar.gz; downloading to hash\n'
+      asset_sri="$(prefetch_sri "$asset_url" sha256)" ||
+        fail "$tool: cannot fetch ${asset_url} — nothing written"
+      ;;
+    agy-ide)
+      asset_url="$(jq -er '.url' <<<"$rel_json" | sed 's/ /%20/g')" ||
+        fail "$tool: update JSON has no url — nothing written"
+      hex="$(jq -er '.sha256hash' <<<"$rel_json")" ||
+        fail "$tool: update JSON has no sha256hash — nothing written"
+      asset_sri="$(nix hash convert --hash-algo sha256 --from base16 --to sri "$hex")" ||
+        fail "$tool: cannot convert the update sha256hash — nothing written"
+      asset_vscode_version="$(jq -er '.productVersion' <<<"$rel_json")" ||
+        fail "$tool: update JSON has no productVersion — nothing written"
+      if [ -n "$host_system" ]; then
+        fetched="$(prefetch_sri "$asset_url" sha256 antigravity-ide.tar.gz)" ||
+          fail "$tool: cannot fetch ${asset_url} — nothing written"
+        [ "$fetched" = "$asset_sri" ] ||
+          fail "$tool: update hash ${asset_sri} != downloaded ${fetched} — nothing written"
+        printf '   x86_64-linux: verified against the downloaded asset\n'
       fi
       ;;
   esac
@@ -398,12 +501,15 @@ bump_tool() {
   tmp_pins="$(mktemp "$tmpdir/nfb.XXXXXX")"
   jq --indent 2 \
     --arg t "$tool" --arg v "$new" --arg u "$asset_url" --arg x "$asset_sri" \
-    --arg m "$asset_core_min" \
+    --arg m "$asset_core_min" --arg vv "$asset_vscode_version" \
     '.[$t].version = $v
      | .[$t].url = $u
      | .[$t]["x86_64-linux"] = $x
      | (if $t == "herdr-app"
         then (if $m == "" then del(.[$t].core_min) else .[$t].core_min = $m end)
+        else . end)
+     | (if $t == "antigravity-ide"
+        then (if $vv == "" then del(.[$t].vscodeVersion) else .[$t].vscodeVersion = $vv end)
         else . end)' \
     "$pins_file" >"$tmp_pins"
   mv "$tmp_pins" "$pins_file"
