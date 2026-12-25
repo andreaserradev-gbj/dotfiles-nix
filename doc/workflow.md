@@ -283,8 +283,8 @@ To move to a new release (e.g. 26.05 → 26.11):
 >   The niri session sits in this class because it takes its desktop services
 >   from `programs/wayland/wayland-session.nix` rather than from GNOME.
 >
-> `ollama-vulkan` keeps its attribute path, and geekom installs it from
-> `nixpkgs-unstable`, so a jump does not move it: the `OLLAMA_IGPU_ENABLE`
+> `ollama-vulkan` keeps its attribute path and uses the stable `pkgs` tree, so
+> a release jump moves it normally: the `OLLAMA_IGPU_ENABLE`
 > reasoning in `hosts/geekom/default.nix` needs re-reading against the new
 > release, not re-measuring (see the ROCm-regression comment there).
 > `home-manager/release-<new>` is cut per NixOS release, so the second URL in
@@ -295,46 +295,28 @@ To move to a new release (e.g. 26.05 → 26.11):
 Between releases, version bumps for fast-moving CLI tools (zellij) land on
 `nixos-unstable` only — they are not backported to the stable branch, so
 seeing no version movement on `nfu` is the normal condition, not a broken
-update. One tool is the exception, pinned from `nixpkgs-unstable` via the
-escape hatch below: `ollama` since 2026-09-11. For it, `nfu` (or a targeted
-`nix flake update nixpkgs-unstable`) DOES move it.
+update.
 
 ### Need a newer version before the next release?
 
-The escape hatch is a second nixpkgs input tracking `nixos-unstable`,
-consumed for a **small, explicit selection of tools**:
+The escape hatch (not currently wired into [flake.nix](../flake.nix)) is a
+second nixpkgs input tracking `nixos-unstable`, consumed for a **small,
+explicit selection of tools**:
 
 ```nix
 inputs.nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
 ```
 
-The input exists in [flake.nix](../flake.nix) today, and the binding is
-**passed to every host**: `specialArgs` on each `nixosConfigurations` entry
-carries `unstablePkgs = nixpkgs-unstable.legacyPackages.<system>`. What keeps
-the blast radius small is the *lazy forcing*: the second tree is evaluated
-only on first reference, and the sole active consumer is `ollama-vulkan` in
-[hosts/geekom/default.nix](../hosts/geekom/default.nix).
-hplaptop receives the binding and her closure is byte-identical
-(`check-hosts.sh` is the proof: her drvPath has never moved across this
-refactor). So the rule for new code is: reference `unstablePkgs` from a host
-file, or from a shared module **behind the dev gate** — never from shared
-code every host evaluates unconditionally.
+Pass `unstablePkgs = nixpkgs-unstable.legacyPackages.<system>` through
+`specialArgs` on each `nixosConfigurations` entry when a package needs it.
+What keeps the blast radius small is the *lazy forcing*: reference
+`unstablePkgs` from a host file, or from a shared module **behind the dev
+gate** — never from shared code every host evaluates unconditionally.
 
-Adopted for one package today (`agy` moved to upstream pins in
-[tool-pins.json](../modules/home/tool-pins.json), bumped by `nfb`, overriding
-stable `pkgs` derivations in [modules/home/agy.nix](../modules/home/agy.nix)
-behind the `local.dev.enable && local.desktop.enable` gate — see
-[doc/agy.md](agy.md)):
-
-- `ollama-vulkan` on geekom
-  ([hosts/geekom/default.nix](../hosts/geekom/default.nix), 2026-09-11): 0.32.15+
-  halves TTFT, 0.33.0 fixes agent prefill-restore on recurrent-layer models,
-  0.33.3 honors GGUF default parameters — measured gains, not cosmetics, with the
-  GPU-path risk discharged by the on-box verification after every rebuild
-  (MTP flag, 100% GPU, decode rate; see
-  [doc/local-llm.md](local-llm.md)). The older caution against pulling ollama
-  from unstable mid-cycle was written without measurements and is superseded by
-  that doc.
+No package uses it today: `agy` uses upstream pins in
+[tool-pins.json](../modules/home/tool-pins.json) ([doc/agy.md](agy.md)), and
+`ollama-vulkan` tracks the stable `pkgs` tree (see
+[doc/local-llm.md](local-llm.md)).
 
 For any NEW tool: the trade-off is a second nixpkgs evaluation (lazy, but a
 daily-moving lock entry) versus a version the stable branch will not carry

@@ -3,9 +3,6 @@
 # usable), 2 TB NVMe, MediaTek MT7925 Wi-Fi 7 + Bluetooth. Shared settings
 # live in modules/nixos/common.nix.
 {
-  # nixos-unstable nixpkgs; the guard rule for referencing it is in flake.nix
-  # (specialArgs).
-  unstablePkgs,
   pkgs,
   # Same specialArgs; names the account in the linger setting below.
   user,
@@ -153,9 +150,9 @@
   # host. VULKAN, NOT ROCM: this GPU is gfx1150, where ROCm measured 6.42 tok/s
   # against 15.94 tok/s CPU-only on this exact part (ollama#9999), so the
   # acceleration ran 2.5x slower than none. Revisit only with a measurement,
-  # not with a release note. The package comes from nixos-unstable
-  # (doc/workflow.md, adoption list); the measured record is doc/local-llm.md.
-  services.ollama.package = unstablePkgs.ollama-vulkan;
+  # not with a release note. Uses the stable nixpkgs build
+  # (doc/workflow.md); the measured record is doc/local-llm.md.
+  services.ollama.package = pkgs.ollama-vulkan;
 
   # The FULL 262144 the GGUF declares. Without it, 0.32+'s vram-based default
   # context tiering picks 32768, and clients discover the effective limit from

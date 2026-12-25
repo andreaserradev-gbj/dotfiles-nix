@@ -5,11 +5,6 @@
 
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
 
-    # The escape hatch (doc/workflow.md, "Need a newer version before the next
-    # release?"): a second nixpkgs, consumed for a small explicit selection of
-    # tools. It moves daily, so never reference it from shared code.
-    nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
-
     home-manager = {
       url = "github:nix-community/home-manager/release-26.11";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -27,7 +22,6 @@
   outputs =
     {
       nixpkgs,
-      nixpkgs-unstable,
       home-manager,
       sops-nix,
       ...
@@ -84,7 +78,6 @@
         (
           {
             user,
-            unstablePkgs,
             ...
           }:
           {
@@ -93,9 +86,6 @@
             home-manager.backupFileExtension = "backup";
             home-manager.extraSpecialArgs = {
               inherit user;
-              # Passed to HM so the escape hatch stays reachable from HM modules
-              # when needed; the referencing rule below the host list applies.
-              inherit unstablePkgs;
             };
             home-manager.users.${user.username} = import ./home.nix;
           }
@@ -103,22 +93,10 @@
       ];
     in
     {
-      # `unstablePkgs` is the second nixpkgs as the module arg the escape hatch
-      # needs. legacyPackages, not `import` — the `system` import argument is
-      # deprecated upstream. No allowUnfree wiring: the adopted package
-      # (ollama-vulkan) is free software.
-      #
-      # It is passed to EVERY host, but the second tree is evaluated lazily and
-      # forced only where a package references it — today only ollama-vulkan in
-      # hosts/geekom/default.nix. hplaptop receives the binding and her closure
-      # does not move. The rule: reference `unstablePkgs` from a host file, or
-      # from a shared module ONLY behind the dev gate — never from shared code
-      # that every host evaluates unconditionally.
       nixosConfigurations.geekom = nixpkgs.lib.nixosSystem {
         system = "x86_64-linux";
         specialArgs = {
           user = users.geekom;
-          unstablePkgs = nixpkgs-unstable.legacyPackages.x86_64-linux;
         };
         modules = commonModules ++ [
           ./hosts/geekom
@@ -129,7 +107,6 @@
         system = "x86_64-linux";
         specialArgs = {
           user = users.hplaptop;
-          unstablePkgs = nixpkgs-unstable.legacyPackages.x86_64-linux;
         };
         modules = commonModules ++ [
           ./hosts/hplaptop

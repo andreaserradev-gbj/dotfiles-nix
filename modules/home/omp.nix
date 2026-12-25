@@ -36,8 +36,8 @@ let
   # re-imposes these values on every switch, so a runtime edit survives until the
   # next rebuild and anything not declared below is silently lost then.
   settings = {
-    # Default model via local ollama daemon (`:1214-cloud` is the tag, not a thinking level).
-    modelRoles.default = "ollama/deepseek-v4.1-flash:1214-cloud";
+    # Default model via direct ollama-cloud (1M ctx, 384K out; `:1214` is the build tag, not a thinking level).
+    modelRoles.default = "ollama-cloud/deepseek-v4.1-flash:1214";
 
     # The subscription door, layer one of two. `antigravity-cli` spawns
     # `agy acp` on the Google sign-in — the flat AI Pro plan — and omp must
