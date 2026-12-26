@@ -63,6 +63,7 @@ let
   antigravity-ide = pinPkg agyPkgs.antigravity-ide pins.antigravity-ide;
 
   context7Wrapper = pkgs.callPackage ./agy-context7.nix { };
+  computerUseLinux = pkgs.callPackage ./computer-use-linux-prebuilt.nix { };
 
   # Packaged from the verbatim script under config/agy/ with build-time syntax
   # checking, the full behavioural suite, and a direct python3 shebang (no shell
@@ -116,6 +117,10 @@ let
           # answered in a minute is not going to.
           timeoutSeconds = 60;
         };
+        computer-use-linux = {
+          command = "${computerUseLinux}/bin/computer-use-linux";
+          args = [ "mcp" ];
+        };
       };
     }
   );
@@ -129,6 +134,7 @@ lib.mkIf (osConfig.local.dev.enable && osConfig.local.desktop.enable) {
     # module) so the handshake is testable without agy: the wrapper reads the
     # key at process start, agy's mcp_config.json only names this binary.
     context7Wrapper
+    computerUseLinux
     statusline
   ];
 

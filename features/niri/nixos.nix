@@ -90,7 +90,18 @@
     pkgs.pulseaudio
     pkgs.satty
     pkgs.libnotify
+
+    # Wayland capture and input synthesis for computer-use-linux MCP.
+    pkgs.grim
+    pkgs.ydotool
+    pkgs.wtype
   ];
+
+  # Active-seat /dev/uinput access for computer-use-linux and user ydotoold.
+  hardware.uinput.enable = true;
+  services.udev.extraRules = ''
+    KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"
+  '';
 
   # trash://, mtp://, sftp:// … reach GIO clients only through gvfs's modules,
   # which GNOME exported and this session must too (dconf's own dir merges in).
