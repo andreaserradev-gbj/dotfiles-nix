@@ -41,4 +41,20 @@ lib.mkIf osConfig.programs.niri.enable {
   xdg.configFile."noctalia/config.toml".source =
     checked "noctalia-config.toml" "${pkgs.noctalia}/bin/noctalia config validate"
       ../../config/noctalia/config.toml;
+
+  # User-scoped ydotoold using seat uaccess on /dev/uinput; mode 0600 in
+  # XDG_RUNTIME_DIR matches computer-use-linux's strict socket trust check.
+  systemd.user.services.ydotoold = {
+    Unit = {
+      Description = "ydotoold user daemon for Wayland input synthesis";
+      PartOf = [ "graphical-session.target" ];
+      After = [ "graphical-session.target" ];
+    };
+    Service = {
+      ExecStart = "${pkgs.ydotool}/bin/ydotoold --socket-path=%t/.ydotool_socket --socket-perm=0600";
+      Restart = "on-failure";
+      RestartSec = 2;
+    };
+    Install.WantedBy = [ "graphical-session.target" ];
+  };
 }
