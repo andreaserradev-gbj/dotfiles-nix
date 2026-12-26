@@ -26,9 +26,9 @@
     "x86_64-linux": "sha256-1igSW3L4MRSFukFlcG305ATzEZMZsJFj1IigkKnIuDk="
   },
   "mddog": {
-    "version": "2.0.4",
-    "url": "https://github.com/qu8n/mddog/releases/download/v2.0.4/mdd-linux-x86_64.tar.gz",
-    "x86_64-linux": "sha256-nsEtkshAHce5J3n4ssCNNllDyWEOUIj3e5gObdFKL2A="
+    "version": "2.1.0",
+    "url": "https://github.com/qu8n/mddog/releases/download/v2.1.0/mdd-linux-x86_64.tar.gz",
+    "x86_64-linux": "sha256-u4LXqX6/H9X6ViN8KXIVKE6S9081rV8sdlBht5ykcJs="
   },
   "antigravity-cli": {
     "version": "1.6.5",
