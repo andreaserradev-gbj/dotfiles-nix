@@ -1,8 +1,8 @@
 {
   "omp": {
-    "version": "19.8.15",
-    "url": "https://github.com/can1357/oh-my-pi/releases/download/v19.8.15/omp-linux-x64",
-    "x86_64-linux": "sha256-IhKPIOrxsotpcId1SEhRIM4zBh1A74QmIvTVMnhdC04="
+    "version": "19.8.16",
+    "url": "https://github.com/can1357/oh-my-pi/releases/download/v19.8.16/omp-linux-x64",
+    "x86_64-linux": "sha256-mKQbkZz0eVfYtpvAi0YWuj/xJjyyxUFi2mtWLzLjWPc="
   },
   "herdr": {
     "version": "0.9.5",
@@ -31,9 +31,9 @@
     "x86_64-linux": "sha256-u4LXqX6/H9X6ViN8KXIVKE6S9081rV8sdlBht5ykcJs="
   },
   "antigravity-cli": {
-    "version": "1.6.5",
-    "url": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.5-6498778992214016/linux-x64/cli_linux_x64.tar.gz",
-    "x86_64-linux": "sha512-K5RWxG3SvnoYzy4rr4DWB3KgW2nT7WUwNRzGmBRxwCfcuT5vduqF2V6pDb9mMQFT9TDeEgeKKT8fiamh4e9AFQ=="
+    "version": "1.6.6",
+    "url": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.6-4992065071874048/linux-x64/cli_linux_x64.tar.gz",
+    "x86_64-linux": "sha512-vwyjvqi/g0hfaJ2pEikkdjzLsd1oRe9dKlD+tTWZy5zEaWSQ6zonP3rGxNM4GCF1HAq0uBltwJ+5SZmdZKDIsg=="
   },
   "antigravity-hub": {
     "version": "2.43.1",
